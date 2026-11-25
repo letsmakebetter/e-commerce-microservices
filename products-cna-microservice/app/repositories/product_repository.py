@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from sqlalchemy import func, select
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import Deal, Product, Variant
@@ -35,6 +38,37 @@ class ProductRepository:
         """Which product owns this sku, if any."""
         return await self.session.scalar(select(Variant.product_id).where(Variant.sku == sku))
 
+    async def create(self, payload: dict, variants: list[dict]) -> Product:
+        product = Product(id=payload.pop("id", None) or str(uuid.uuid4()), **payload)
+        product.variants = [Variant(**variant) for variant in variants]
+        self.session.add(product)
+
+        await self.session.commit()
+        return await self._reload(product.id)
+
+    async def replace(self, product: Product, payload: dict, variants: list[dict]) -> Product:
+        for field, value in payload.items():
+            setattr(product, field, value)
+        product.last_updated = datetime.now(timezone.utc)
+        await self.session.execute(delete(Variant).where(Variant.product_id == product.id))
+        product.variants = [Variant(**variant) for variant in variants]
+        await self.session.commit()
+        return await self._reload(product.id)
+
+    async def update(self, product: Product, changes: dict, variants: list[dict] | None) -> Product:
+        for field, value in changes.items():
+            setattr(product, field, value)
+        if variants is not None:
+            await self.session.execute(delete(Variant).where(Variant.product_id == product.id))
+            product.variants = [Variant(**variant) for variant in variants]
+        product.last_updated = datetime.now(timezone.utc)
+        await self.session.commit()
+        return await self._reload(product.id)
+
+    async def delete(self, product: Product) -> None:
+        await self.session.delete(product)
+        await self.session.commit()
+
     async def distinct(self, column) -> list[str]:
         rows = await self.session.scalars(
             select(column).where(column.is_not(None)).distinct().order_by(column)
@@ -44,3 +78,7 @@ class ProductRepository:
     async def list_deals(self, limit: int = 50) -> list[Deal]:
         rows = await self.session.scalars(select(Deal).order_by(Deal.id).limit(limit))
         return list(rows)
+
+    async def _reload(self, product_id: str) -> Product:
+        self.session.expire_all()
+        return await self.session.get(Product, product_id)

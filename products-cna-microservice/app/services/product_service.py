@@ -5,6 +5,7 @@ from __future__ import annotations
 from app.core.errors import ApiError
 from app.db.models import Product
 from app.repositories.product_repository import ProductRepository
+from app.schemas import ProductIn, ProductPatch
 
 
 class ProductService:
@@ -21,3 +22,62 @@ class ProductService:
         if product is None:
             raise ApiError.not_found(f"Product '{product_id}' was not found")
         return product
+
+    async def get_by_sku(self, sku: str) -> Product:
+        product = await self.repository.get_by_sku(sku)
+        if product is None:
+            raise ApiError.not_found(f"No product has a variant with sku '{sku}'")
+        return product
+
+    async def create(self, payload: ProductIn) -> Product:
+        await self._assert_skus_free(payload.variants)
+        fields, variants = _split(payload)
+        return await self.repository.create(fields, variants)
+
+    async def replace(self, product_id: str, payload: ProductIn) -> Product:
+        product = await self.get(product_id)
+        await self._assert_skus_free(payload.variants, owner_id=product_id)
+        fields, variants = _split(payload)
+        fields.pop("id", None)
+        return await self.repository.replace(product, fields, variants)
+
+    async def patch(self, product_id: str, payload: ProductPatch) -> Product:
+        product = await self.get(product_id)
+        changes = payload.model_dump(exclude_unset=True, by_alias=False)
+        variants = changes.pop("variants", None)
+
+        if variants is not None:
+            await self._assert_skus_free(payload.variants or [], owner_id=product_id)
+        if "brand" in changes and changes["brand"] is not None:
+            attributes = dict(product.attributes or {})
+            attributes["brand"] = changes["brand"]
+            changes["attributes"] = attributes
+
+        return await self.repository.update(product, changes, variants)
+
+    async def delete(self, product_id: str) -> None:
+        product = await self.get(product_id)
+        await self.repository.delete(product)
+
+    async def _assert_skus_free(self, variants, owner_id: str | None = None) -> None:
+        for variant in variants:
+            owner = await self.repository.sku_owner(variant.sku)
+            if owner is not None and owner != owner_id:
+                raise ApiError.conflict(
+                    f"Variant sku '{variant.sku}' already belongs to product '{owner}'"
+                )
+
+
+def _split(payload: ProductIn) -> tuple[dict, list[dict]]:
+    fields = payload.model_dump(by_alias=False)
+    variants = [
+        {
+            "sku": variant["sku"],
+            "thumbnail": variant["thumbnail"],
+            "image": variant["image"],
+            "attributes": variant["attributes"],
+            "secondary_attributes": variant["secondary_attributes"],
+        }
+        for variant in fields.pop("variants", [])
+    ]
+    return fields, variants
