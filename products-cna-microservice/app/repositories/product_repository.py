@@ -6,8 +6,10 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import ApiError
 from app.db.models import Deal, Product, Variant
 from app.repositories.filters import build_conditions, build_order_by
 
@@ -43,7 +45,17 @@ class ProductRepository:
         product.variants = [Variant(**variant) for variant in variants]
         self.session.add(product)
 
-        await self.session.commit()
+        try:
+            await self.session.commit()
+        except IntegrityError as error:
+            # Two requests can pass the "is this id/sku free?" check at the
+            # same time; the database constraint is what actually decides, so
+            # the loser is reported as a conflict rather than a server error.
+            await self.session.rollback()
+            raise ApiError.conflict(
+                f"Product '{product.id}' or one of its variant skus already exists"
+            ) from error
+
         return await self._reload(product.id)
 
     async def replace(self, product: Product, payload: dict, variants: list[dict]) -> Product:

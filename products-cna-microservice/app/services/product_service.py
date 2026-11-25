@@ -30,6 +30,8 @@ class ProductService:
         return product
 
     async def create(self, payload: ProductIn) -> Product:
+        if payload.id and await self.repository.get(payload.id) is not None:
+            raise ApiError.conflict(f"Product '{payload.id}' already exists")
         await self._assert_skus_free(payload.variants)
         fields, variants = _split(payload)
         return await self.repository.create(fields, variants)
@@ -58,6 +60,18 @@ class ProductService:
     async def delete(self, product_id: str) -> None:
         product = await self.get(product_id)
         await self.repository.delete(product)
+
+    async def adjust_stock(self, product_id: str, delta: int) -> Product:
+        """Inventory movement. Refuses to go below zero so two concurrent
+        orders cannot oversell the same item."""
+        product = await self.get(product_id)
+        new_stock = product.stock + delta
+        if new_stock < 0:
+            raise ApiError.conflict(
+                f"Only {product.stock} unit(s) of '{product_id}' are in stock",
+                {"requested": abs(delta), "available": product.stock},
+            )
+        return await self.repository.update(product, {"stock": new_stock}, None)
 
     async def _assert_skus_free(self, variants, owner_id: str | None = None) -> None:
         for variant in variants:

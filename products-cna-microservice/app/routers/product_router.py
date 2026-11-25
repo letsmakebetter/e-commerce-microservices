@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.core.pagination import pagination_meta, resolve_page
 from app.dependencies import get_product_service
-from app.schemas import ProductIn, ProductOut, ProductPatch, SortOption
+from app.schemas import ProductIn, ProductOut, ProductPatch, SortOption, StockAdjustment
 from app.services.product_service import ProductService
 
 router = APIRouter(prefix="/api/v1/products", tags=["Products"])
@@ -111,3 +111,13 @@ async def delete_product(
 ) -> Response:
     await service.delete(product_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/{product_id}/stock", summary="Reserve or restock inventory")
+async def adjust_stock(
+    product_id: str,
+    payload: StockAdjustment,
+    service: ProductService = Depends(get_product_service),
+) -> dict:
+    product = await service.adjust_stock(product_id, payload.delta)
+    return {"data": {"_id": product.id, "stock": product.stock}}

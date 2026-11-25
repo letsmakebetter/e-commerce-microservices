@@ -7,7 +7,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class VariantIn(BaseModel):
@@ -93,6 +93,19 @@ class ProductPatch(BaseModel):
         if not self.model_dump(exclude_unset=True):
             raise ValueError("at least one field must be provided")
         return self
+
+
+class StockAdjustment(BaseModel):
+    """Inventory change, used by the Order Service when an order is placed."""
+
+    delta: int = Field(description="Positive to restock, negative to reserve")
+
+    @field_validator("delta")
+    @classmethod
+    def _not_zero(cls, value: int) -> int:
+        if value == 0:
+            raise ValueError("delta must not be zero")
+        return value
 
 
 class ProductOut(BaseModel):
