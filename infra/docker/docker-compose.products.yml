@@ -1,0 +1,73 @@
+# Product Service with its two data stores (Deniz Sismanyazici).
+#
+# Scoped to this branch so it can run on its own while the other services are
+# still being written. It folds into one repository-wide compose file once the
+# team reviews infra/, as agreed in the README on `main`.
+#
+#   docker compose -f infra/docker/docker-compose.products.yml up --build
+#
+#   API + Swagger UI   http://localhost:8000/docs
+#
+# Fill the search index once everything is healthy:
+#   curl -X POST http://localhost:8000/api/v1/index/reindex
+
+name: ecommerce-products
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: ecommerce-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: products
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d products"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.14.3
+    container_name: ecommerce-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+
+  products:
+    build: ../../products-cna-microservice
+    container_name: ecommerce-products
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/products
+      ELASTIC_URL: http://elasticsearch:9200
+      ELASTIC_INDEX: products
+      # Load the demo catalog the first time the stack comes up.
+      SEED_ON_START: "true"
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  elasticsearch-data:
