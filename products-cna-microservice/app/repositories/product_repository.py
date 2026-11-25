@@ -91,6 +91,20 @@ class ProductRepository:
         rows = await self.session.scalars(select(Deal).order_by(Deal.id).limit(limit))
         return list(rows)
 
+    async def iterate_all(self, batch_size: int = 100):
+        """Walks the whole catalog in a stable order, for reindexing."""
+        offset = 0
+        while True:
+            rows = list(
+                await self.session.scalars(
+                    select(Product).order_by(Product.id).offset(offset).limit(batch_size)
+                )
+            )
+            if not rows:
+                return
+            yield rows
+            offset += batch_size
+
     async def _reload(self, product_id: str) -> Product:
         self.session.expire_all()
         return await self.session.get(Product, product_id)

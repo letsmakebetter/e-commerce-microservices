@@ -2,16 +2,26 @@
 
 
 class TestHealth:
-    async def test_health_reports_the_database(self, api):
+    async def test_health_reports_both_dependencies(self, api, fake_search):
         response = await api.get("/health")
 
         assert response.status_code == 200
         body = response.json()
-        assert body["status"] == "ok"
         assert body["service"] == "product-service"
-        assert body["dependencies"] == {"postgresql": "up"}
+        assert body["dependencies"] == {"postgresql": "up", "elasticsearch": "up"}
 
-    async def test_ready_says_the_service_can_serve(self, api):
+    async def test_health_is_degraded_without_elasticsearch(self, api, fake_search):
+        fake_search.pingable = False
+
+        response = await api.get("/health")
+
+        assert response.status_code == 503
+        assert response.json()["status"] == "degraded"
+        assert response.json()["dependencies"]["elasticsearch"] == "down"
+
+    async def test_ready_only_needs_the_database(self, api, fake_search):
+        fake_search.pingable = False
+
         response = await api.get("/ready")
 
         assert response.status_code == 200

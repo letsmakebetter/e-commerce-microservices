@@ -153,3 +153,13 @@ class SortOption(str, Enum):
     title_desc = "-title"
     last_updated = "lastUpdated"
     last_updated_desc = "-lastUpdated"
+
+
+class SearchSortOption(str, Enum):
+    relevance = "relevance"
+    price = "price"
+    price_desc = "-price"
+    rating = "rating"
+    rating_desc = "-rating"
+    title = "title"
+    title_desc = "-title"

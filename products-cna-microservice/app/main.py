@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.errors import register_error_handlers
 from app.core.request_id import RequestIdMiddleware
 from app.db.config import Base, engine
-from app.routers import catalog_router, health_router, product_router
+from app.routers import catalog_router, health_router, product_router, search_router
 from app.settings import settings
 
 
@@ -31,6 +31,9 @@ async def lifespan(_: FastAPI):
 
     yield
 
+    from app.search.client import close as close_search
+
+    await close_search()
     await engine.dispose()
 
 
@@ -39,7 +42,8 @@ app = FastAPI(
     version=settings.version,
     description=(
         "Product catalog, categories, inventory and search for the e-commerce "
-        "platform. PostgreSQL holds the catalog."
+        "platform. PostgreSQL holds the catalog; Elasticsearch backs the search "
+        "endpoints."
     ),
     lifespan=lifespan,
 )
@@ -58,6 +62,8 @@ register_error_handlers(app)
 app.include_router(health_router.router)
 app.include_router(product_router.router)
 app.include_router(catalog_router.router)
+app.include_router(search_router.router)
+app.include_router(search_router.index_router)
 
 
 if __name__ == "__main__":

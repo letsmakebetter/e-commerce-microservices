@@ -8,6 +8,7 @@ from fastapi import APIRouter, Response
 from sqlalchemy import text
 
 from app.db.config import engine
+from app.search.client import ping as elastic_ping
 from app.settings import settings
 
 router = APIRouter(tags=["System"])
@@ -27,14 +28,21 @@ async def _database_up() -> bool:
 @router.get("/health")
 async def health(response: Response) -> dict:
     database_ok = await _database_up()
-    response.status_code = 200 if database_ok else 503
+    elastic_ok = await elastic_ping()
+    # Elasticsearch only affects search, so the service is "degraded" without
+    # it but still usable; without PostgreSQL it can serve nothing.
+    healthy = database_ok and elastic_ok
+    response.status_code = 200 if healthy else 503
 
     return {
-        "status": "ok" if database_ok else "degraded",
+        "status": "ok" if healthy else "degraded",
         "service": settings.service_name,
         "version": settings.version,
         "uptimeSeconds": round(time.monotonic() - _STARTED_AT),
-        "dependencies": {"postgresql": "up" if database_ok else "down"},
+        "dependencies": {
+            "postgresql": "up" if database_ok else "down",
+            "elasticsearch": "up" if elastic_ok else "down",
+        },
     }
 
 
