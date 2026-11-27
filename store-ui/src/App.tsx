@@ -1,12 +1,12 @@
 import { Routes, Route } from "react-router-dom"
-import Typography from '@mui/material/Typography'
+import Home from './pages/Home/Home'
 import Layout from './components/layout/Layout'
 
 const App = () => {
     return (
         <Layout>
             <Routes>
-                <Route path="/" element={<Typography sx={{ p: 2 }}>Store UI is under construction.</Typography>} />
+                <Route path="/" element={<Home />} />
             </Routes>
         </Layout>
     )
