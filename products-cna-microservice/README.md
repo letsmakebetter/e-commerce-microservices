@@ -175,6 +175,17 @@ What they cover, beyond the happy path:
 | `SEED_ON_START` | `false` | Load the demo catalog at start up |
 | `CORS_ORIGINS` | `http://localhost:3000` | Comma separated allowed origins |
 
+## Architecture documents
+
+- [`docs/architecture/overview.md`](../docs/architecture/overview.md) - diagrams
+  of the platform, this service's internals, and the order flow
+- [`docs/architecture/design-decisions.md`](../docs/architecture/design-decisions.md)
+  - why it is built this way, and what was rejected
+- [`docs/api-contracts/product-service-api.md`](../docs/api-contracts/product-service-api.md)
+  - what the other services can rely on
+- [`docs/setup-requirements.md`](../docs/setup-requirements.md) - what has to be
+  installed to run the whole platform
+
 ## Design notes for the report
 
 - **Database per service.** Only this service touches the catalog tables; the
