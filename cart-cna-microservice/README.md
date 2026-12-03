@@ -8,7 +8,7 @@ Cart service of the Group 4 e-commerce project. Built with Java 17, Spring Boot 
 ## Prerequisites
 
 - Java 17
-- Gradle 7.x
+- No Gradle installation needed: the Gradle wrapper (`gradlew`, Gradle 7.6.1) is included.
 - Redis 6+ (for example `docker run -d --name redis -p 6379:6379 redis:7-alpine`)
 
 ## Configuration
@@ -23,7 +23,7 @@ Cart service of the Group 4 e-commerce project. Built with Java 17, Spring Boot 
 ## Run locally
 
 ```bash
-gradle bootRun
+./gradlew bootRun        # Windows: gradlew.bat bootRun
 ```
 
 Check that the service is up: `curl http://localhost:8080/health`
