@@ -70,4 +70,11 @@ public class CartController {
         LOG.info("Saving cart for customer {}", cart.getCustomerId());
         return cartOps.set(cart.getCustomerId(), cart).thenReturn(cart);
     }
+
+    @DeleteMapping("/cart/{customerId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public Mono<Void> delete(@PathVariable String customerId) {
+        LOG.info("Deleting cart for customer {}", customerId);
+        return cartOps.delete(customerId).then();
+    }
 }
