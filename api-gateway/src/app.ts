@@ -1,0 +1,21 @@
+import cors from 'cors'
+import express from 'express'
+import helmet from 'helmet'
+import { GatewayConfig } from './config'
+import { sendError } from './errors'
+import { requestId } from './middleware/requestId'
+import { healthRouter } from './routes/health'
+
+export const createApp = (config: GatewayConfig) => {
+    const app = express()
+    app.disable('x-powered-by')
+
+    app.use(requestId)
+    app.use(helmet())
+    app.use(cors({ origin: config.corsOrigins, exposedHeaders: ['X-Request-Id'] }))
+
+    app.use(healthRouter())
+
+    app.use((req, res) => sendError(req, res, 404, 'NOT_FOUND', `No route for ${req.method} ${req.path}`))
+    return app
+}
