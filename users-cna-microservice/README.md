@@ -7,6 +7,7 @@ FastAPI service for account registration, JWT authentication, and profile manage
 - Account registration with a unique email and bcrypt password hashing
 - JWT bearer-token login
 - Protected profile read and update endpoints
+- Per-user JSON preferences that can be read and updated with the profile
 - Input validation, meaningful HTTP error responses, and CORS support for the React UI
 - Configurable SQLite (local default) or PostgreSQL database connection
 
@@ -38,7 +39,7 @@ Copy `.env.example` to `.env` and replace `JWT_SECRET_KEY` before deployment. En
 | `POST` | `/auth/register` | No | Create an account |
 | `POST` | `/auth/login` | No | Receive a bearer JWT |
 | `GET` | `/users/me` | Bearer token | Read the signed-in user's profile |
-| `PUT` | `/users/me` | Bearer token | Update name, email, or mobile number |
+| `PUT` | `/users/me` | Bearer token | Update name, email, mobile number, or preferences |
 
 Example registration request:
 
@@ -47,9 +48,15 @@ Example registration request:
   "name": "Ada Lovelace",
   "email": "ada@example.com",
   "mobile": "+905551112233",
-  "password": "secure-password"
+  "password": "secure-password",
+  "preferences": {
+    "currency": "TRY",
+    "notifications": {"email": true}
+  }
 }
 ```
+
+Preferences are an optional JSON object. When omitted during registration, they default to `{}`. A profile update can replace them by sending a `preferences` object to `PUT /users/me`.
 
 After login, send `Authorization: Bearer <access_token>` to the profile endpoints.
 

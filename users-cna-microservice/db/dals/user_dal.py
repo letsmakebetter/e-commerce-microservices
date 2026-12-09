@@ -1,3 +1,5 @@
+from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -8,8 +10,16 @@ class UserDAL:
     def __init__(self, db_session: AsyncSession):
         self.db_session = db_session
 
-    async def create_user(self, *, name: str, email: str, mobile: str, password_hash: str) -> User:
-        user = User(name=name, email=email, mobile=mobile, password_hash=password_hash)
+    async def create_user(
+        self,
+        *,
+        name: str,
+        email: str,
+        mobile: str,
+        preferences: dict[str, Any],
+        password_hash: str,
+    ) -> User:
+        user = User(name=name, email=email, mobile=mobile, preferences=preferences, password_hash=password_hash)
         self.db_session.add(user)
         await self.db_session.flush()
         return user

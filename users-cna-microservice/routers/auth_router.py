@@ -24,6 +24,7 @@ async def register_user(
         name=user_input.name,
         email=email,
         mobile=user_input.mobile,
+        preferences=user_input.preferences,
         password_hash=hash_password(user_input.password),
     )
     return await user_dal.save(user)

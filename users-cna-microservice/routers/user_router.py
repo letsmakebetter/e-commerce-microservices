@@ -22,7 +22,7 @@ async def update_my_profile(
     current_user: Annotated[User, Depends(get_current_user)],
     user_dal: Annotated[UserDAL, Depends(get_user_dal)],
 ):
-    """Update the authenticated user's name, email, or mobile number."""
+    """Update the authenticated user's profile or preferences."""
     changes = update.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Provide at least one field to update.")

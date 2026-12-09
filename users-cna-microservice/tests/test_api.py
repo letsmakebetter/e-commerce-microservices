@@ -1,14 +1,13 @@
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
-TEST_DATABASE = SERVICE_ROOT / "test_user_profile.db"
-
-if TEST_DATABASE.exists():
-    TEST_DATABASE.unlink()
+TEST_DATABASE = Path(tempfile.gettempdir()) / f"user_profile_test_{os.getpid()}.db"
+TEST_DATABASE.unlink(missing_ok=True)
 
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{TEST_DATABASE.as_posix()}"
 os.environ["JWT_SECRET_KEY"] = "test-secret-key"
@@ -26,6 +25,7 @@ def test_user_registration_login_and_profile_flow():
             "email": "Ada@example.com",
             "mobile": "+905551112233",
             "password": "secure-password",
+            "preferences": {"currency": "TRY", "notifications": {"email": True}},
         }
         created = client.post("/auth/register", json=registration)
         assert created.status_code == 201
@@ -34,6 +34,7 @@ def test_user_registration_login_and_profile_flow():
             "name": "Ada Lovelace",
             "email": "ada@example.com",
             "mobile": "+905551112233",
+            "preferences": {"currency": "TRY", "notifications": {"email": True}},
         }
         assert "password" not in created.json()
 
@@ -55,6 +56,21 @@ def test_user_registration_login_and_profile_flow():
         updated = client.put("/users/me", headers=headers, json={"name": "Ada Byron"})
         assert updated.status_code == 200
         assert updated.json()["name"] == "Ada Byron"
+
+        updated_preferences = client.put(
+            "/users/me",
+            headers=headers,
+            json={"preferences": {"currency": "USD", "notifications": {"email": False}}},
+        )
+        assert updated_preferences.status_code == 200
+        assert updated_preferences.json()["preferences"] == {
+            "currency": "USD",
+            "notifications": {"email": False},
+        }
+        assert client.get("/users/me", headers=headers).json()["preferences"] == updated_preferences.json()["preferences"]
+
+        null_name = client.put("/users/me", headers=headers, json={"name": None})
+        assert null_name.status_code == 422
 
 
 def test_profile_requires_a_valid_bearer_token():
