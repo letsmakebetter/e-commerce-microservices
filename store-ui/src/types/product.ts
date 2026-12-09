@@ -1,11 +1,16 @@
+// Shapes follow docs/api-contracts/product-service-api.md (Product Service).
+// Prices arrive as strings there; the API layer converts them to numbers.
+
 export interface Deal {
-    dealId: string
-    variantSku: string
-    name: string
-    shortDescription: string
+    _id: string
+    productId: string
+    sku: string
+    title: string
     thumbnail: string
-    price: number
-    rating: number
+    originalPrice: number
+    dealPrice: number
+    discountPercentage: number
+    currency: string
 }
 
 export interface Product {
@@ -15,6 +20,8 @@ export interface Product {
     price: number
     currency: string
     rating: number
+    stock?: number
+    brand?: string
     thumbnail: string
     attributes?: { brand?: string }
     variants: { sku: string }[]

@@ -46,7 +46,7 @@ const Product = () => {
     const handleAddToCart = async () => {
         await addToCart({
             productId: product._id,
-            sku: product.variants[0]?.sku ?? id ?? '',
+            sku: id ?? product.variants[0]?.sku ?? '',
             title: product.title,
             quantity,
             price: product.price,
