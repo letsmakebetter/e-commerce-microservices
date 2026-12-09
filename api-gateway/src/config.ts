@@ -9,6 +9,8 @@ export interface GatewayConfig {
     corsOrigins: string[]
     services: ServiceTargets
     proxyTimeoutMs: number
+    jwtSecret: string
+    cartRequiresAuth: boolean
 }
 
 const list = (value: string | undefined, fallback: string) =>
@@ -23,4 +25,7 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): GatewayConfig 
         cart: env.CART_SERVICE_URL ?? 'http://localhost:8080',
     },
     proxyTimeoutMs: Number(env.PROXY_TIMEOUT_MS ?? 10000),
+    // Must be the same secret the User Profile service signs its tokens with.
+    jwtSecret: env.JWT_SECRET_KEY ?? 'development-only-change-me',
+    cartRequiresAuth: env.CART_REQUIRES_AUTH === 'true',
 })
