@@ -11,6 +11,7 @@ export interface GatewayConfig {
     proxyTimeoutMs: number
     jwtSecret: string
     cartRequiresAuth: boolean
+    rateLimitPerMinute: number
 }
 
 const list = (value: string | undefined, fallback: string) =>
@@ -28,4 +29,5 @@ export const loadConfig = (env: NodeJS.ProcessEnv = process.env): GatewayConfig 
     // Must be the same secret the User Profile service signs its tokens with.
     jwtSecret: env.JWT_SECRET_KEY ?? 'development-only-change-me',
     cartRequiresAuth: env.CART_REQUIRES_AUTH === 'true',
+    rateLimitPerMinute: Number(env.RATE_LIMIT_PER_MINUTE ?? 120),
 })
