@@ -5,6 +5,7 @@ import Box from '@mui/material/Box';
 import Grid from '@mui/material/Grid';
 import Typography from '@mui/material/Typography';
 import Button from '@mui/material/Button';
+import Alert from '@mui/material/Alert';
 import IconButton from '@mui/material/IconButton';
 import PaidIcon from '@mui/icons-material/Paid';
 import RemoveCircleIcon from '@mui/icons-material/RemoveCircle';
@@ -16,22 +17,37 @@ import { Cart as CartModel } from '../../types/cart';
 const Cart = () => {
     const navigate = useNavigate();
     const [cart, setCart] = useState<CartModel | undefined>();
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
     // run on load
     useEffect(() => {
-        getCart().then(setCart)
+        getCart()
+            .then(setCart)
+            .catch(() => setError('Could not load your cart.'))
+            .finally(() => setLoading(false))
     }, [])
 
     const changeQuantity = async (sku: string, quantity: number) => {
-        setCart(await updateQuantity(sku, quantity))
+        try {
+            setCart(await updateQuantity(sku, quantity))
+            setError(null)
+        } catch {
+            setError('Could not update the cart. Please try again.')
+        }
     }
 
     const items = cart?.items ?? [];
+
+    if (loading) {
+        return <Box sx={{ p: 2 }}><Typography>Loading cart...</Typography></Box>
+    }
 
     return (
         <Box sx={{ p: 1 }}>
             <Paper elevation={3} sx={{ p: 1 }}>
                 <Typography variant="h6" sx={{ p: 1 }}>Shopping Cart</Typography>
+                {error && <Alert severity="error" sx={{ m: 1 }}>{error}</Alert>}
                 {items.length === 0 && (
                     <Box sx={{ p: 1 }}>
                         <Typography color="text.secondary">Your cart is empty.</Typography>
