@@ -39,3 +39,18 @@ Check that the service is up: `curl http://localhost:8080/health`
 | GET | `/cart` | List all carts (testing only) |
 
 Details and JSON examples: [API.md](API.md)
+
+## Tests
+
+The tests in `src/test` store carts in Redis, so start Redis first.
+
+```bash
+./gradlew test        # Windows: gradlew.bat test
+```
+
+## Docker
+
+```bash
+docker build -t cart:latest .
+docker run -p 8080:8080 -e SPRING_REDIS_HOST=host.docker.internal cart:latest
+```
