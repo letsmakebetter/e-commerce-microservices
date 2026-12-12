@@ -32,7 +32,7 @@ Check that the service is up: `curl http://localhost:8080/health`
 
 | Method | Path | Description |
 | --- | --- | --- |
-| GET | `/health` | Health check |
+| GET | `/health`, `/ready` | Health check (`/ready` also checks Redis) |
 | GET | `/cart/{customerId}` | Get the cart of a customer |
 | POST | `/cart` | Create or replace a cart |
 | DELETE | `/cart/{customerId}` | Clear the cart of a customer |

@@ -30,10 +30,19 @@ Status: draft for team review (Group 4).
 
 ## Endpoints
 
-### `GET /health`
+### `GET /health`, `GET /ready`
+
+`/health` answers while the service runs. `/ready` also checks Redis and answers `503` with `"status": "degraded"` when Redis is down.
 
 ```json
-{ "status": "UP", "service": "cart" }
+{
+  "status": "ok",
+  "service": "cart",
+  "version": "1.0.0",
+  "uptimeSeconds": 120,
+  "dependencies": { "redis": "up" },
+  "timestamp": "2026-12-16T10:00:00Z"
+}
 ```
 
 ### `GET /cart/{customerId}`
@@ -79,19 +88,20 @@ Lists all carts. Intended for testing only.
 
 ## Errors
 
-| Status | When |
-| --- | --- |
-| `400 Bad Request` | `customerId` is missing or an item has `quantity` <= 0. |
-| `500 Internal Server Error` | Redis is not reachable. |
+Errors use the team's shared format (`docs/api-contracts/error-format.md`). The `X-Request-Id` header sent by the API Gateway is kept and returned.
 
-Error body (Spring Boot default):
+| Status | `error.code` | When |
+| --- | --- | --- |
+| `400` | `VALIDATION_ERROR` | `customerId` is missing, an item has `quantity` <= 0, or the JSON is invalid. |
+| `503` | `SERVICE_UNAVAILABLE` | Redis is not reachable. |
+| `500` | `INTERNAL_SERVER_ERROR` | Anything unexpected. |
 
 ```json
 {
-  "timestamp": "2026-11-30T12:00:00.000+00:00",
-  "path": "/cart",
-  "status": 400,
-  "error": "Bad Request",
-  "message": "customerId is required"
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "customerId is required"
+  },
+  "requestId": "0f1c5b1e-6f1a-4a3a-9f0e-7c2a9a0f0a11"
 }
 ```
