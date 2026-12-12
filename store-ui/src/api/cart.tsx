@@ -46,3 +46,11 @@ const addToCart = async (item: CartItem): Promise<Cart> => {
 }
 
 export default addToCart
+
+export const updateQuantity = async (sku: string, quantity: number): Promise<Cart> => {
+    const cart = await getCart()
+    const items = quantity > 0
+        ? cart.items.map((i) => (i.sku === sku ? { ...i, quantity } : i))
+        : cart.items.filter((i) => i.sku !== sku)
+    return saveCart({ ...cart, items })
+}

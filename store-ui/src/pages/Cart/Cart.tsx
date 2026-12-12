@@ -5,8 +5,12 @@ import Box from '@mui/material/Box';
 import Grid from '@mui/material/Grid';
 import Typography from '@mui/material/Typography';
 import Button from '@mui/material/Button';
+import IconButton from '@mui/material/IconButton';
 import PaidIcon from '@mui/icons-material/Paid';
-import { getCart } from '../../api/cart';
+import RemoveCircleIcon from '@mui/icons-material/RemoveCircle';
+import AddCircleIcon from '@mui/icons-material/AddCircle';
+import DeleteIcon from '@mui/icons-material/Delete';
+import { getCart, updateQuantity } from '../../api/cart';
 import { Cart as CartModel } from '../../types/cart';
 
 const Cart = () => {
@@ -17,6 +21,10 @@ const Cart = () => {
     useEffect(() => {
         getCart().then(setCart)
     }, [])
+
+    const changeQuantity = async (sku: string, quantity: number) => {
+        setCart(await updateQuantity(sku, quantity))
+    }
 
     const items = cart?.items ?? [];
 
@@ -32,11 +40,22 @@ const Cart = () => {
                 )}
                 {items.map((item) => (
                     <Grid container key={item.sku} direction="row" alignItems="center" sx={{ p: 1 }}>
-                        <Grid item xs={6}>
+                        <Grid item xs={5}>
                             <Typography>{item.title}</Typography>
                         </Grid>
-                        <Grid item xs={3}>
-                            <Typography>Quantity: {item.quantity}</Typography>
+                        <Grid item xs={4} sx={{ display: 'flex', alignItems: 'center' }}>
+                            <IconButton color="primary" aria-label="decrease quantity"
+                                onClick={() => changeQuantity(item.sku, item.quantity - 1)}>
+                                <RemoveCircleIcon />
+                            </IconButton>
+                            <Typography sx={{ px: 1 }}>{item.quantity}</Typography>
+                            <IconButton color="primary" aria-label="increase quantity"
+                                onClick={() => changeQuantity(item.sku, item.quantity + 1)}>
+                                <AddCircleIcon />
+                            </IconButton>
+                            <IconButton aria-label="remove item" onClick={() => changeQuantity(item.sku, 0)}>
+                                <DeleteIcon />
+                            </IconButton>
                         </Grid>
                         <Grid item xs={3} sx={{ textAlign: 'right' }}>
                             <Typography>$ {(item.price * item.quantity).toFixed(2)}</Typography>
