@@ -19,7 +19,7 @@ export const createApp = (config: GatewayConfig) => {
     app.use(helmet())
     app.use(cors({ origin: config.corsOrigins, exposedHeaders: ['X-Request-Id'] }))
 
-    app.use(healthRouter())
+    app.use(healthRouter(config))
     app.use(rateLimiter(config))
     app.use(authenticate(config))
     app.use(proxyRoutes(config))
