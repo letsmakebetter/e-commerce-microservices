@@ -69,6 +69,10 @@ Request:
 
 Response `200`: the saved cart (same shape as `GET /cart/{customerId}`).
 
+### `DELETE /cart/{customerId}`
+
+Deletes the cart of the customer (for example after checkout). Returns `204 No Content`.
+
 ### `GET /cart`
 
 Lists all carts. Intended for testing only.

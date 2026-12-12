@@ -27,3 +27,15 @@ Cart service of the Group 4 e-commerce project. Built with Java 17, Spring Boot 
 ```
 
 Check that the service is up: `curl http://localhost:8080/health`
+
+## Endpoints
+
+| Method | Path | Description |
+| --- | --- | --- |
+| GET | `/health` | Health check |
+| GET | `/cart/{customerId}` | Get the cart of a customer |
+| POST | `/cart` | Create or replace a cart |
+| DELETE | `/cart/{customerId}` | Clear the cart of a customer |
+| GET | `/cart` | List all carts (testing only) |
+
+Details and JSON examples: [API.md](API.md)
