@@ -1,8 +1,51 @@
 # API Gateway
 
 Single entry point of the Group 4 e-commerce platform. Built with TypeScript, Node.js and Express.
+The frontend only talks to the gateway; the gateway routes each request to the right service.
 
 - Owner: Alim Özgür Öztürk (`alim-ozgur-ozturk` branch)
+- Port: `4000`
+
+## Routes
+
+| Gateway path | Service | Path at the service |
+| --- | --- | --- |
+| `/api/v1/auth/*` | User Profile (`USERS_SERVICE_URL`) | `/auth/*` |
+| `/api/v1/users/*` | User Profile | `/users/*` |
+| `/api/v1/products*`, `/api/v1/categories`, `/api/v1/departments`, `/api/v1/brands`, `/api/v1/deals`, `/api/v1/search*`, `/api/v1/index*` | Product Service (`PRODUCTS_SERVICE_URL`) | unchanged |
+| `/api/v1/cart*` | Cart Service (`CART_SERVICE_URL`) | `/cart*` |
+| `/health`, `/ready` | the gateway itself | |
+| `/health/services` | the gateway: `/health` of every service | |
+
+## What the gateway does for every request
+
+- **Request id:** keeps the caller's `X-Request-Id` or creates one, sends it to the service and returns it.
+- **Authentication:** verifies the `Authorization: Bearer <token>` JWT issued by the User Profile service
+  (HS256, same `JWT_SECRET_KEY`). The user id is passed to services in the `X-User-Id` header; a value
+  sent by the client is removed.
+  - Always protected: `POST/PUT/PATCH/DELETE /api/v1/products*` and `/api/v1/index*`.
+  - The cart is protected when `CART_REQUIRES_AUTH=true`.
+- **Rate limiting:** `RATE_LIMIT_PER_MINUTE` requests per minute per client IP (`429 TOO_MANY_REQUESTS`).
+- **Logging:** one JSON line per request (request id, method, path, status, duration, user id).
+- **CORS:** answered by the gateway only (`CORS_ORIGINS`).
+- **Errors:** in the shared format (`docs/api-contracts/error-format.md`). A service that is down gives
+  `503 SERVICE_UNAVAILABLE`, a service that does not answer in time gives `502 BAD_GATEWAY`.
+
+## Configuration
+
+Copy `.env.example` to `.env` or set the variables in the environment.
+
+| Variable | Default |
+| --- | --- |
+| `PORT` | `4000` |
+| `CORS_ORIGINS` | `http://localhost:3000` |
+| `USERS_SERVICE_URL` | `http://localhost:9090` |
+| `PRODUCTS_SERVICE_URL` | `http://localhost:8000` |
+| `CART_SERVICE_URL` | `http://localhost:8080` |
+| `PROXY_TIMEOUT_MS` | `10000` |
+| `JWT_SECRET_KEY` | `development-only-change-me` |
+| `CART_REQUIRES_AUTH` | `false` |
+| `RATE_LIMIT_PER_MINUTE` | `120` |
 
 ## Run locally
 
@@ -12,3 +55,20 @@ npm run dev
 ```
 
 Check that it is up: `curl http://localhost:4000/health`
+
+## Tests and build
+
+```bash
+npm test
+npm run build
+npm start
+```
+
+The tests start small fake services, so no other service has to run.
+
+## Docker
+
+```bash
+docker build -t api-gateway:latest .
+docker run -p 4000:4000 -e PRODUCTS_SERVICE_URL=http://host.docker.internal:8000 api-gateway:latest
+```
