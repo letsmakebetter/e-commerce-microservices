@@ -29,7 +29,7 @@ function Footer() {
                         </Grid>
                     </Grid>
                         <Grid item xs={4} justifyContent="flex-end"
-                            alignItems="center">Copyright © 2022
+                            alignItems="center">© 2026 SFWE415 Group 4
                         </Grid>
                 </Grid>
             </Box>

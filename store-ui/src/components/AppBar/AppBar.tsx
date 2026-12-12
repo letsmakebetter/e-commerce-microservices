@@ -17,7 +17,9 @@ import MoreIcon from '@mui/icons-material/MoreVert';
 import ThemeContext from "../layout/ThemeContext";
 import Brightness4Icon from '@mui/icons-material/Brightness4';
 import Brightness7Icon from '@mui/icons-material/Brightness7';
+import { useNavigate, useLocation } from "react-router-dom";
 import Link from '@mui/material/Link';
+import { getCart } from "../../api/cart";
 
 const Search = styled('div')(({ theme }) => ({
   position: 'relative',
@@ -60,6 +62,17 @@ const StyledInputBase = styled(InputBase)(({ theme }) => ({
 }));
 
 export default function PrimarySearchAppBar() {
+
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [cartCount, setCartCount] = React.useState(0);
+
+  // refresh the cart badge whenever the page changes
+  React.useEffect(() => {
+    getCart().then((cart) =>
+      setCartCount((cart?.items ?? []).reduce((count, item) => count + item.quantity, 0))
+    );
+  }, [location]);
 
 
   const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
@@ -142,17 +155,17 @@ export default function PrimarySearchAppBar() {
       open={isMobileMenuOpen}
       onClose={handleMobileMenuClose}
     >
-      <MenuItem>
+      <MenuItem onClick={() => { handleMobileMenuClose(); navigate('/cart'); }}>
         <IconButton
           size="large"
-          aria-label="show 17 new notifications"
+          aria-label="shopping cart"
           color="inherit"
         >
-          <Badge badgeContent={17} color="error">
+          <Badge badgeContent={cartCount} color="error">
             <ShoppingCartIcon />
           </Badge>
         </IconButton>
-        <Typography>Notifications</Typography>
+        <Typography>Cart</Typography>
       </MenuItem>
       <MenuItem onClick={handleProfileMenuOpen}>
         <IconButton
@@ -183,10 +196,10 @@ export default function PrimarySearchAppBar() {
             <MenuIcon />
 
           </IconButton>
-          <Link href="/" variant="h5" underline="none"
+          <Link component="button" onClick={() => navigate('/')} variant="h5" underline="none"
             noWrap
             sx={{ color: 'white', display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
-            <img src="logo.png" width="32" height="32" alt="logo" />
+            <img src="/logo.png" width="32" height="32" alt="logo" />
             &nbsp;e-commerce store
           </Link>
           <Box sx={{ flexGrow: 1 }} />
@@ -217,10 +230,11 @@ export default function PrimarySearchAppBar() {
             </IconButton>
             <IconButton
               size="large"
-              aria-label="1 item in your shopping cart"
+              aria-label="shopping cart"
+              onClick={() => navigate('/cart')}
               color="inherit"
             >
-              <Badge badgeContent={1} color="error">
+              <Badge badgeContent={cartCount} color="error">
                 <ShoppingCartIcon />
               </Badge>
             </IconButton>
