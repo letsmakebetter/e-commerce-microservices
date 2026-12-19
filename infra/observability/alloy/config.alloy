@@ -69,6 +69,12 @@ loki.process "platform" {
     expressions = { level = "level" }
   }
 
+  // Java services write INFO, Python and Node services write info: use one spelling.
+  stage.template {
+    source   = "level"
+    template = "{{ ToLower .Value }}"
+  }
+
   stage.labels {
     values = { level = "" }
   }

@@ -46,6 +46,8 @@ scrape_configs:
         labels: { service: user-service }
       - targets: ["http://cart:8080/ready"]
         labels: { service: cart-service }
+      - targets: ["http://order:8082/ready"]
+        labels: { service: order-service }
       - targets: ["http://api-gateway:4000/health"]
         labels: { service: api-gateway }
       - targets: ["http://store-ui:80/"]

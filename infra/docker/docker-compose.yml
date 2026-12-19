@@ -11,6 +11,7 @@
 #   Product Service        http://localhost:8000/docs
 #   User Service           http://localhost:9090/docs
 #   Cart Service           http://localhost:8080/health
+#   Order Service          http://localhost:8082/docs
 #   RabbitMQ UI            http://localhost:15672     guest / guest
 #   Consul UI              http://localhost:8500
 #   Grafana                http://localhost:3001      metrics and logs
@@ -79,6 +80,22 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+
+  order-db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: orders
+      MYSQL_USER: orders
+      MYSQL_PASSWORD: orders
+      MYSQL_ROOT_PASSWORD: root
+    volumes:
+      - order-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -proot --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
 
   cart-redis:
     image: redis:7-alpine
@@ -185,6 +202,33 @@ services:
       cart-redis:
         condition: service_healthy
 
+  # Java, Spring Boot - places orders, reserves stock in the Product Service,
+  # takes payment. Simulated payments unless STRIPE_SECRET_KEY (sk_test_...) is set.
+  order:
+    build: ../../order-cna-microservice
+    environment:
+      DATABASE_URL: jdbc:mysql://order-db:3306/orders
+      DATABASE_USER: orders
+      DATABASE_PASSWORD: orders
+      PRODUCT_SERVICE_URL: http://products:8000
+      RABBITMQ_HOST: rabbitmq
+      CONSUL_URL: http://consul:8500
+      SERVICE_ADDRESS: order
+      SERVICE_PORT: "8082"
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      CORS_ORIGINS: http://localhost:3000,http://localhost:8081
+    ports:
+      - "8082:8082"
+    depends_on:
+      order-db:
+        condition: service_healthy
+      products:
+        condition: service_started
+      rabbitmq:
+        condition: service_started
+      consul:
+        condition: service_started
+
   # TypeScript, Express - Alim Ozgur Ozturk
   api-gateway:
     build: ../../api-gateway
@@ -229,6 +273,7 @@ services:
         [
           {"name": "Product Service (Python)", "url": "http://localhost:8000/openapi.json"},
           {"name": "User Service (Python)", "url": "http://localhost:9090/openapi.json"},
+          {"name": "Order Service (Java)", "url": "http://localhost:8082/v3/api-docs"},
           {"name": "Cart Service (Java)", "url": "/specs/cart-service.yaml"},
           {"name": "API Gateway (TypeScript)", "url": "/specs/api-gateway.yaml"}
         ]
@@ -242,6 +287,7 @@ volumes:
   products-db-data:
   products-search-data:
   users-db-data:
+  order-db-data:
   cart-redis-data:
   rabbitmq-data:
 
