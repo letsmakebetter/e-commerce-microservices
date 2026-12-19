@@ -1,0 +1,250 @@
+# The whole platform with one command.
+#
+#   docker compose -f infra/docker/docker-compose.yml up --build
+#
+# The first run builds five images and downloads the rest (about 3-4 GB), so
+# give it 10-15 minutes. After that it starts in about a minute.
+#
+#   Store (React)          http://localhost:3000
+#   API Gateway            http://localhost:4000      /health/services shows every service
+#   API docs (Swagger)     http://localhost:8081      all services on one page
+#   Product Service        http://localhost:8000/docs
+#   User Service           http://localhost:9090/docs
+#   Cart Service           http://localhost:8080/health
+#   RabbitMQ UI            http://localhost:15672     guest / guest
+#   Consul UI              http://localhost:8500
+#   Grafana                http://localhost:3001      metrics and logs
+#   Prometheus             http://localhost:9092
+#
+# Every service keeps its own database ("database per service"): nothing reads
+# another service's data store.
+#
+# Stop with: docker compose -f infra/docker/docker-compose.yml down
+# (add -v to also delete the databases and the stored logs and metrics).
+#
+# Details: docs/architecture/platform.md
+
+name: ecommerce
+
+include:
+  # Loki, Alloy, Prometheus, blackbox exporter, Grafana.
+  - docker-compose.observability.yml
+
+x-jwt-secret: &jwt-secret ${JWT_SECRET_KEY:-local-dev-secret-change-me-before-any-deployment}
+
+services:
+  # ---------------------------------------------------------------- data stores
+
+  products-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: products
+    volumes:
+      - products-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d products"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  products-search:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.14.3
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    volumes:
+      - products-search-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 40s
+
+  users-db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: users
+    volumes:
+      - users-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d users"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  cart-redis:
+    image: redis:7-alpine
+    volumes:
+      - cart-redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ------------------------------------------------------- platform services
+
+  rabbitmq:
+    image: rabbitmq:4.4.2-management
+    ports:
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # Dev mode: one node, kept in memory. Services register again on restart.
+  consul:
+    image: hashicorp/consul:1.22.7
+    command: ["agent", "-dev", "-client=0.0.0.0", "-ui"]
+    ports:
+      - "8500:8500"
+
+  # ---------------------------------------------------------------- services
+
+  # Python, FastAPI - Deniz Sismanyazici
+  products:
+    build: ../../products-cna-microservice
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@products-db:5432/products
+      ELASTIC_URL: http://products-search:9200
+      ELASTIC_INDEX: products
+      SEED_ON_START: "true"
+      # The store, and the API docs page (it loads /openapi.json).
+      CORS_ORIGINS: http://localhost:3000,http://localhost:8081
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
+      CONSUL_URL: http://consul:8500
+      SERVICE_ADDRESS: products
+      SERVICE_PORT: "8000"
+    ports:
+      - "8000:8000"
+    depends_on:
+      products-db:
+        condition: service_healthy
+      products-search:
+        condition: service_healthy
+      # The service connects to these two in the background.
+      rabbitmq:
+        condition: service_started
+      consul:
+        condition: service_started
+
+  # Fills the search index once, after the first start. Later changes reach
+  # the index through RabbitMQ.
+  products-reindex:
+    image: curlimages/curl:8.11.1
+    command:
+      - -fsS
+      - --retry
+      - "20"
+      - --retry-all-errors
+      - --retry-delay
+      - "3"
+      - -X
+      - POST
+      - http://products:8000/api/v1/index/reindex
+    restart: "no"
+    depends_on:
+      products:
+        condition: service_healthy
+
+  # Python, FastAPI - Huseyin Burak Kasikci
+  users:
+    build: ../../users-cna-microservice
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@users-db:5432/users
+      JWT_SECRET_KEY: *jwt-secret
+      CORS_ORIGINS: http://localhost:3000,http://localhost:8081
+    ports:
+      - "9090:9090"
+    depends_on:
+      users-db:
+        condition: service_healthy
+
+  # Java, Spring Boot - Alim Ozgur Ozturk
+  cart:
+    build: ../../cart-cna-microservice
+    environment:
+      SPRING_REDIS_HOST: cart-redis
+      SPRING_REDIS_PORT: "6379"
+    ports:
+      - "8080:8080"
+    depends_on:
+      cart-redis:
+        condition: service_healthy
+
+  # TypeScript, Express - Alim Ozgur Ozturk
+  api-gateway:
+    build: ../../api-gateway
+    environment:
+      PORT: "4000"
+      CORS_ORIGINS: http://localhost:3000
+      USERS_SERVICE_URL: http://users:9090
+      PRODUCTS_SERVICE_URL: http://products:8000
+      CART_SERVICE_URL: http://cart:8080
+      # Must match the User Service, which signs the tokens.
+      JWT_SECRET_KEY: *jwt-secret
+      CART_REQUIRES_AUTH: "false"
+    ports:
+      - "4000:4000"
+    depends_on:
+      - products
+      - users
+      - cart
+
+  # React - Alim Ozgur Ozturk
+  store-ui:
+    build:
+      context: ../../store-ui
+      args:
+        # Used by the shopper's browser, so it is the address on this machine.
+        REACT_APP_API_GATEWAY_URL: http://localhost:4000/
+        REACT_APP_USE_MOCKS: "false"
+    ports:
+      - "3000:80"
+    depends_on:
+      - api-gateway
+
+  # ------------------------------------------------------------------ API docs
+
+  # One Swagger page for every service. Product and User Service specs are
+  # read live from the services; Cart and Gateway specs are files in
+  # docs/api-contracts/openapi/.
+  api-docs:
+    image: swaggerapi/swagger-ui:v5.36.0
+    environment:
+      URLS: >-
+        [
+          {"name": "Product Service (Python)", "url": "http://localhost:8000/openapi.json"},
+          {"name": "User Service (Python)", "url": "http://localhost:9090/openapi.json"},
+          {"name": "Cart Service (Java)", "url": "/specs/cart-service.yaml"},
+          {"name": "API Gateway (TypeScript)", "url": "/specs/api-gateway.yaml"}
+        ]
+      URLS_PRIMARY_NAME: Product Service (Python)
+    volumes:
+      - ../../docs/api-contracts/openapi:/usr/share/nginx/html/specs:ro
+    ports:
+      - "8081:8080"
+
+volumes:
+  products-db-data:
+  products-search-data:
+  users-db-data:
+  cart-redis-data:
+  rabbitmq-data:
+
+networks:
+  default:
+    name: ecommerce

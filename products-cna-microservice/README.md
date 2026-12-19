@@ -70,6 +70,7 @@ curl -X POST http://localhost:8000/api/v1/index/reindex
 | --- | --- | --- |
 | GET | `/health` | Liveness, with PostgreSQL and Elasticsearch status |
 | GET | `/ready` | Readiness; needs PostgreSQL only |
+| GET | `/metrics` | Prometheus metrics |
 | GET | `/api/v1/products` | List with filtering, sorting and paging |
 | POST | `/api/v1/products` | Create a product |
 | GET | `/api/v1/products/{id}` | One product |
@@ -146,9 +147,9 @@ pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/products_test pytest
 ```
 
-134 tests. They run against a real PostgreSQL, because the catalog queries use
-PostgreSQL features a SQLite stand-in would not reproduce. Elasticsearch is
-replaced by a stub, so the suite needs no cluster.
+188 tests. They run against a real PostgreSQL, because the catalog queries use
+PostgreSQL features a SQLite stand-in would not reproduce. Elasticsearch, RabbitMQ
+and Consul are replaced by stubs, so the suite needs none of them.
 
 What they cover, beyond the happy path:
 
@@ -174,6 +175,33 @@ What they cover, beyond the happy path:
 | `MAX_PAGE_SIZE` | `100` | Upper bound for `limit` |
 | `SEED_ON_START` | `false` | Load the demo catalog at start up |
 | `CORS_ORIGINS` | `http://localhost:3000` | Comma separated allowed origins |
+| `LOG_LEVEL` | `INFO` | `DEBUG` also logs the `/health` and `/ready` calls |
+| `RABBITMQ_URL` | empty (off) | RabbitMQ for product events |
+| `SEARCH_SYNC` | `true` | Update Elasticsearch from the events |
+| `CONSUL_URL` | empty (off) | Consul for service discovery |
+| `SERVICE_ADDRESS` / `SERVICE_PORT` | hostname / `8000` | Address registered in Consul |
+
+## Logs
+
+The service prints one JSON line per request to stdout, with the request id,
+status and duration, in the team format
+([`docs/api-contracts/log-format.md`](../docs/api-contracts/log-format.md)).
+Unexpected errors are logged with their stack trace and request id; the
+client only gets the safe error envelope.
+
+```json
+{"time": "2026-12-19T18:51:07.132Z", "level": "info", "service": "product-service", "logger": "product-service.access", "message": "request", "requestId": "demo-1", "method": "GET", "path": "/api/v1/products?limit=1", "status": 200, "durationMs": 17}
+```
+
+To see them in Grafana with the other services, start the observability stack:
+[`docs/architecture/logging.md`](../docs/architecture/logging.md).
+
+## Metrics
+
+`GET /metrics` serves Prometheus metrics: requests and response times per
+route, product events sent, search index updates and refused stock
+reservations. Prometheus finds the service through Consul. Details:
+[`docs/architecture/monitoring.md`](../docs/architecture/monitoring.md).
 
 ## Architecture documents
 
@@ -185,6 +213,14 @@ What they cover, beyond the happy path:
   - what the other services can rely on
 - [`docs/setup-requirements.md`](../docs/setup-requirements.md) - what has to be
   installed to run the whole platform
+- [`docs/architecture/logging.md`](../docs/architecture/logging.md) - centralised
+  logging with Loki, Alloy and Grafana
+- [`docs/architecture/messaging-and-discovery.md`](../docs/architecture/messaging-and-discovery.md)
+  - RabbitMQ events and Consul service discovery
+- [`docs/architecture/monitoring.md`](../docs/architecture/monitoring.md) -
+  Prometheus metrics and the Grafana dashboard
+- [`docs/architecture/platform.md`](../docs/architecture/platform.md) - the
+  whole platform with one command, and CI
 
 ## Design notes for the report
 
@@ -197,8 +233,12 @@ What they cover, beyond the happy path:
   live in JSONB instead of a column per attribute.
 - **Search is a derived index, not a second source of truth.** Rebuilding it is
   one call; losing it costs search, not the catalog.
-- **Known limitation.** Reindexing is explicit today. The brief's message
-  broker (RabbitMQ or Kafka) would let the catalog publish a change event that
-  search consumes; that is the natural next step.
+- **Events through RabbitMQ.** Every committed change sends an event
+  (`product.created`, `product.stock_changed`, ...). The service listens to its
+  own events to keep Elasticsearch up to date, and other services can listen
+  too ([`docs/api-contracts/events.md`](../docs/api-contracts/events.md)).
+- **Registered in Consul.** The service registers as `product-service` with a
+  health check on `/ready`, so the gateway can find it without a fixed
+  address.
 - **Known limitation.** Write endpoints are not authenticated yet. Once the API
   Gateway issues and checks JWTs, they should be restricted to an admin role.

@@ -1,6 +1,7 @@
 """Configuration for the Product Service, read from the environment."""
 
 import os
+import socket
 
 from dotenv import load_dotenv
 
@@ -42,6 +43,23 @@ class Settings:
     max_page_size: int = _int("MAX_PAGE_SIZE", 100)
 
     seed_on_start: bool = _bool("SEED_ON_START")
+
+    # DEBUG also shows the /health and /ready calls in the request log.
+    log_level: str = os.getenv("LOG_LEVEL", "INFO")
+
+    # RabbitMQ. Empty means no broker: events are not sent and the search index
+    # is only updated by POST /api/v1/index/reindex, as before.
+    rabbitmq_url: str | None = os.getenv("RABBITMQ_URL") or None
+    events_exchange: str = os.getenv("EVENTS_EXCHANGE", "ecommerce.events")
+    # Keep Elasticsearch in step by listening to our own product events.
+    search_sync: bool = _bool("SEARCH_SYNC", True)
+
+    # Consul. Empty means the service does not register itself.
+    consul_url: str | None = os.getenv("CONSUL_URL") or None
+    # How other containers reach this one: the compose service name in Docker.
+    service_address: str = os.getenv("SERVICE_ADDRESS") or socket.gethostname()
+    service_port: int = _int("SERVICE_PORT", 8000)
+    service_id: str = os.getenv("SERVICE_ID") or f"product-service-{socket.gethostname()}"
 
     cors_origins: list[str] = [
         origin.strip()

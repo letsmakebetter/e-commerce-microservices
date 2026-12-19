@@ -1,0 +1,161 @@
+# Written from cart-cna-microservice/API.md (Alim Ozgur Ozturk) so the Cart
+# Service shows up in the shared API docs page. The service itself has no
+# generated spec yet (Spring Boot would need springdoc-openapi). If API.md
+# changes, update this file too.
+openapi: 3.0.3
+info:
+  title: Cart Service
+  version: 1.0.0
+  description: |
+    Shopping cart of one customer, stored in Redis under the customer id.
+    Java 17, Spring Boot WebFlux. Owner: Alim Ozgur Ozturk.
+
+    Through the API Gateway the paths start with `/api/v1` (for example
+    `/api/v1/cart/{customerId}`).
+servers:
+  - url: http://localhost:8080
+    description: Cart Service directly
+  - url: http://localhost:4000/api/v1
+    description: Through the API Gateway
+tags:
+  - name: Cart
+  - name: System
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: The service is running
+      responses:
+        "200":
+          description: Running
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /ready:
+    get:
+      tags: [System]
+      summary: The service can reach Redis
+      responses:
+        "200":
+          description: Ready
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "503":
+          description: Redis is down (status is degraded)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /cart:
+    get:
+      tags: [Cart]
+      summary: List all carts (testing only)
+      responses:
+        "200":
+          description: All carts
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Cart" }
+    post:
+      tags: [Cart]
+      summary: Create or replace the cart of the customer in the body
+      description: The total is calculated by the service. A total sent by the client is ignored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CartInput" }
+      responses:
+        "200":
+          description: The saved cart, with the calculated total
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Cart" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /cart/{customerId}:
+    parameters:
+      - name: customerId
+        in: path
+        required: true
+        description: Customer id or e-mail from the User Service
+        schema: { type: string }
+        example: john@example.com
+    get:
+      tags: [Cart]
+      summary: The cart of one customer
+      responses:
+        "200":
+          description: The cart. The body is empty when the customer has no cart yet.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Cart" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    delete:
+      tags: [Cart]
+      summary: Clear the cart (for example after checkout)
+      responses:
+        "204":
+          description: Deleted
+        "503": { $ref: "#/components/responses/Unavailable" }
+components:
+  schemas:
+    CartItem:
+      type: object
+      required: [productId, sku, quantity]
+      properties:
+        productId: { type: string, example: product-1, description: Product id from the Product Service }
+        sku: { type: string, example: SHOE-RUN-42 }
+        title: { type: string, example: Running Shoes }
+        quantity: { type: integer, minimum: 1, example: 2 }
+        price: { type: number, example: 59.99, description: Unit price }
+        currency: { type: string, example: USD }
+    CartInput:
+      type: object
+      required: [customerId]
+      properties:
+        customerId: { type: string, example: john@example.com }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/CartItem" }
+        currency: { type: string, example: USD }
+    Cart:
+      allOf:
+        - $ref: "#/components/schemas/CartInput"
+        - type: object
+          properties:
+            total: { type: number, example: 119.98, description: Calculated by the service }
+    Health:
+      type: object
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        service: { type: string, example: cart }
+        version: { type: string, example: 1.0.0 }
+        uptimeSeconds: { type: integer }
+        dependencies:
+          type: object
+          additionalProperties: { type: string, enum: [up, down] }
+        timestamp: { type: string, format: date-time }
+    Error:
+      description: The team's shared error format (docs/api-contracts/error-format.md)
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code: { type: string, example: VALIDATION_ERROR }
+            message: { type: string, example: customerId is required }
+        requestId: { type: string }
+  responses:
+    ValidationError:
+      description: customerId missing, an item with quantity <= 0, or invalid JSON
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unavailable:
+      description: Redis is not reachable
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }

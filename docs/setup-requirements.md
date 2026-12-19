@@ -1,7 +1,7 @@
 # What has to be installed to run the whole platform
 
 Checked against the course brief (SFWE415 Term Project) and against what is
-actually in the repository's branches on 2 December 2026.
+actually in the repository's branches on 19 December 2026.
 
 The short version: **install five things on the machine, and run every
 database in Docker.** Installing MongoDB, PostgreSQL, MySQL, Elasticsearch and
@@ -31,11 +31,15 @@ The brief names these; every one of them has an official image:
 | MySQL | `mysql:8` | Order Service |
 | Elasticsearch | `docker.elastic.co/elasticsearch/elasticsearch:8.14.3` | Product search |
 | Redis | `redis:7` | Cart, if the cart service stays |
-| RabbitMQ | `rabbitmq:3-management` | Message broker (async tasks) |
-| Prometheus + Grafana | `prom/prometheus`, `grafana/grafana` | Monitoring |
+| RabbitMQ | `rabbitmq:4.4.2-management` | Message broker (product events) |
+| Consul | `hashicorp/consul:1.22.7` | Service discovery |
+| Prometheus + blackbox exporter + Grafana | `prom/prometheus`, `prom/blackbox-exporter`, `grafana/grafana` | Monitoring (`infra/docker/docker-compose.observability.yml`) |
+| Loki + Grafana Alloy | `grafana/loki`, `grafana/alloy` | Centralised logging (same file) |
+| Swagger UI | `swaggerapi/swagger-ui` | All APIs on one page |
 
-Kibana and Logstash are only needed if the team picks ELK over Prometheus for
-the monitoring requirement. Kubernetes is optional in the brief; skip it.
+Kibana and Logstash are not needed: centralised logging uses Loki, see
+[`architecture/logging.md`](architecture/logging.md). Kubernetes is optional in
+the brief; skip it.
 
 ## 3. Per-service package installs
 
@@ -88,24 +92,38 @@ stack.
 
 ## 6. Gaps between the repository and the brief
 
-The install list above covers the brief. These items are not blocked by
-tooling, they are simply not assigned yet:
+Done (details in `docs/architecture/`):
 
-- **API Gateway** - component 4 of the brief (TypeScript, Express or NestJS;
-  routing, authentication, logging, rate limiting). `api-gateway/` is still an
-  empty folder and nobody owns it.
-- **Order Service** - the brief defines Order Service in Java with **MySQL** and
-  a Stripe integration. The branch currently holds a Cart service with Redis.
-  Same language, different data store and scope.
+- **API Gateway** and **Frontend** - on Alim's branch.
+- **One command for the whole platform** - `infra/docker/docker-compose.yml`
+  ([`architecture/platform.md`](architecture/platform.md)).
+- **CI/CD** - `.github/workflows/platform.yml` tests and builds every
+  service, and starts the whole platform on pull requests to `main`.
+- **Message broker and service discovery** - RabbitMQ and Consul
+  ([`architecture/messaging-and-discovery.md`](architecture/messaging-and-discovery.md)).
+- **Centralised logging** - Loki + Alloy + Grafana
+  ([`architecture/logging.md`](architecture/logging.md)).
+- **Monitoring** - Prometheus + Grafana
+  ([`architecture/monitoring.md`](architecture/monitoring.md)).
+- **API documentation** - Swagger UI with every service at
+  <http://localhost:8081>.
+- **Gradle wrapper** - now committed in the Cart Service.
+
+Still open:
+
+- **Order Service** - the brief defines it in Java with **MySQL** and a Stripe
+  integration. The branch holds a Cart service with Redis: same language,
+  different data store and scope.
 - **User Service** - the brief defines it in **Node.js with Express and
-  MongoDB**. The branch currently holds Python, FastAPI and PostgreSQL.
-- **Frontend** - `store-ui/` is still empty.
-- **Message broker, service discovery, CI/CD, centralised logging** - all four
-  are in the brief's "Additional Requirements" (only Kubernetes is optional) and
-  none is assigned.
-- **Gradle wrapper** - the Java service has `build.gradle` but no `gradlew`, so
-  everyone has to install Gradle by hand. Running `gradle wrapper` once and
-  committing it removes that from this list.
+  MongoDB**. The branch holds Python, FastAPI and PostgreSQL / SQLite.
+- **The other services in the shared tools** - only the Product Service sends
+  events, registers in Consul, serves `/metrics` and writes the JSON log
+  line. The others are still collected (health checks, plain logs) but should
+  follow [`api-contracts/events.md`](api-contracts/events.md),
+  [`api-contracts/log-format.md`](api-contracts/log-format.md) and
+  [`architecture/monitoring.md`](architecture/monitoring.md).
+- **Swagger in the Cart Service and the gateway** - their specs are written by
+  hand in `docs/api-contracts/openapi/` for now.
 
 ## 7. First run, start to finish
 
@@ -114,15 +132,19 @@ git clone https://github.com/letsmakebetter/e-commerce-microservices
 cd e-commerce-microservices
 ```
 
+Everything (after the member branches are merged):
+
+```bash
+docker compose -f infra/docker/docker-compose.yml up --build
+```
+
+Then open <http://localhost:3000> (store), <http://localhost:8081> (API docs)
+and <http://localhost:3001> (Grafana). The full list of addresses is in
+[`architecture/platform.md`](architecture/platform.md).
+
+Only the Product Service, with its data stores, RabbitMQ and Consul:
+
 ```bash
 docker compose -f infra/docker/docker-compose.products.yml up --build
-```
-
-```bash
 curl -X POST http://localhost:8000/api/v1/index/reindex
 ```
-
-Then open <http://localhost:8000/docs> for the Product Service API.
-
-The other services get their own compose files as they are finished; the plan
-is to merge them into one file at the root once the team reviews `infra/`.

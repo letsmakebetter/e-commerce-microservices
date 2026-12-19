@@ -1,0 +1,104 @@
+# Observability for the whole platform: logs, metrics and health checks.
+#
+#   Logs     Grafana Alloy reads the stdout of every container through the
+#            Docker socket and sends it to Loki.
+#   Metrics  Prometheus scrapes the services registered in Consul with the
+#            "metrics" tag, and RabbitMQ.
+#   Health   The blackbox exporter calls each service's health endpoint, so
+#            every service has an up/down and a response time.
+#   Grafana  shows all of it: dashboards "Platform overview" and "Platform logs".
+#
+# Included by the platform file (docker-compose.yml). Can also run on its own,
+# next to any other compose file of the project:
+#
+#   docker compose -f infra/docker/docker-compose.observability.yml up -d
+#
+#   Grafana       http://localhost:3001
+#   Prometheus    http://localhost:9092   (alerts: /alerts)
+#   Loki API      http://localhost:3100
+#   Alloy status  http://localhost:12345
+#
+# Details: docs/architecture/logging.md and docs/architecture/monitoring.md
+
+name: ecommerce-observability
+
+services:
+  loki:
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes:
+      - ../observability/loki/config.yaml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
+
+  alloy:
+    image: grafana/alloy:v1.23.0
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes:
+      - ../observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # Read-only access to Docker, to find the containers and read their logs.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    ports:
+      - "127.0.0.1:12345:12345"
+    # Alloy keeps retrying while Loki starts, so no health check is needed.
+    depends_on:
+      - loki
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ../observability/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    # 9090 is taken by the User Service.
+    ports:
+      - "127.0.0.1:9092:9090"
+
+  blackbox:
+    image: prom/blackbox-exporter:v0.30.0
+    command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    volumes:
+      - ../observability/blackbox/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+
+  grafana:
+    image: grafana/grafana:12.4.17
+    environment:
+      # Local demo only: open without a login. The port below is bound to
+      # 127.0.0.1, so only this machine can reach Grafana.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/platform-overview.json
+    volumes:
+      - ../observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ../observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    # 3000 is kept free for the store UI.
+    ports:
+      - "127.0.0.1:3001:3000"
+    depends_on:
+      - loki
+      - prometheus
+
+volumes:
+  loki-data:
+  alloy-data:
+  prometheus-data:
+  grafana-data:
+
+# The same network name in every compose file of the project, so Prometheus
+# and the blackbox exporter can reach the services even when they were
+# started from another compose file.
+networks:
+  default:
+    name: ecommerce

@@ -5,10 +5,14 @@ Documented in docs/api-contracts/error-format.md.
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+log = logging.getLogger("product-service")
 
 
 class ApiError(Exception):
@@ -80,7 +84,17 @@ def register_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(Exception)
     async def _unexpected(request: Request, exc: Exception):
-        # Never leak a driver message or a stack trace to the client.
+        # The stack trace goes to the logs (and so to Grafana) with the request
+        # id, but never to the client.
+        log.error(
+            "unexpected error",
+            exc_info=exc,
+            extra={"fields": {
+                "requestId": getattr(request.state, "request_id", None),
+                "method": request.method,
+                "path": request.url.path,
+            }},
+        )
         return JSONResponse(
             status_code=500,
             content=error_body(

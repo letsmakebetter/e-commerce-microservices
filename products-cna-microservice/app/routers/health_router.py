@@ -8,6 +8,7 @@ from fastapi import APIRouter, Response
 from sqlalchemy import text
 
 from app.db.config import engine
+from app.messaging.broker import get_broker
 from app.search.client import ping as elastic_ping
 from app.settings import settings
 
@@ -31,7 +32,19 @@ async def health(response: Response) -> dict:
     elastic_ok = await elastic_ping()
     # Elasticsearch only affects search, so the service is "degraded" without
     # it but still usable; without PostgreSQL it can serve nothing.
+    dependencies = {
+        "postgresql": "up" if database_ok else "down",
+        "elasticsearch": "up" if elastic_ok else "down",
+    }
     healthy = database_ok and elastic_ok
+
+    # RabbitMQ, when used, is like Elasticsearch: without it the catalog still
+    # works, but events are not sent and search is not kept up to date.
+    broker = get_broker()
+    if broker.enabled:
+        dependencies["rabbitmq"] = "up" if broker.connected else "down"
+        healthy = healthy and broker.connected
+
     response.status_code = 200 if healthy else 503
 
     return {
@@ -39,10 +52,7 @@ async def health(response: Response) -> dict:
         "service": settings.service_name,
         "version": settings.version,
         "uptimeSeconds": round(time.monotonic() - _STARTED_AT),
-        "dependencies": {
-            "postgresql": "up" if database_ok else "down",
-            "elasticsearch": "up" if elastic_ok else "down",
-        },
+        "dependencies": dependencies,
     }
 
 

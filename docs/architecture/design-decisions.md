@@ -181,6 +181,31 @@ so a passing test would prove nothing. For Elasticsearch, what matters is the
 query the service builds, and the stub records it exactly; requiring a cluster
 would mean nobody on the team could run the suite.
 
+## 13. Why events are sent after the commit, and say so little
+
+**Decision.** The event is sent only after PostgreSQL has committed the change,
+and it carries the product id plus a small summary, not the whole product.
+The search listener reads the product again from PostgreSQL.
+
+**Why.** An event sent before the commit could describe a change that is then
+rolled back. A thin event plus a fresh read means duplicates and late events
+are harmless: whatever order they arrive in, the index ends up equal to
+PostgreSQL. There is a test where an "updated" event arrives after the
+product was deleted, and the product is removed, not brought back.
+
+**Honest limitation.** If the process dies between the commit and the send,
+that one event is lost. The outbox pattern would fix it; for search, a
+reindex covers it.
+
+## 14. Why RabbitMQ or Consul being down does not stop the service
+
+**Decision.** Both connect in the background and keep retrying. A write
+succeeds even when the event cannot be sent; `/health` reports `degraded`.
+
+**Why.** The same reason as decision 11: containers start in any order, and
+the catalog matters more than the extras. Turning a broker outage into failed
+orders would make the platform less reliable, not more.
+
 ---
 
 ## Questions worth rehearsing
@@ -197,3 +222,7 @@ would mean nobody on the team could run the suite.
 8. Which part of this is not secure yet, and why? *(8)*
 9. What breaks if Elasticsearch goes down? *(1, 11)*
 10. What is the hardest bug you found, and how? *(9)*
+11. What happens if RabbitMQ is down when stock changes? *(13, 14)*
+12. Two events for the same product arrive in the wrong order. What ends up in
+    the index? *(13)*
+13. How does the gateway find the Product Service? *(messaging-and-discovery.md, section 2)*

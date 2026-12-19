@@ -1,0 +1,52 @@
+# Problems we faced and how we fixed them
+
+Notes for the final report (sections 9 Testing and 11 Discussion). Collected
+on 19 December 2026 while adding logging, RabbitMQ, Consul, monitoring and the
+platform compose file. Owner: Deniz Sismanyazici (2103060009).
+
+## Bugs found
+
+| # | Problem | How we found it | Fix |
+| --- | --- | --- | --- |
+| 1 | Search answered **500** for every query inside Docker. The cause was a missing package: the async Elasticsearch client needs `aiohttp`, and it was never in `requirements.txt`. | The new central logging. We took the `requestId` of the failed request, searched it in Loki, and the stack trace said `You must have 'aiohttp' installed`. | Added `aiohttp` to `requirements.txt` and a test that builds the real client (`tests/test_search_client.py`). The test fails without the fix. |
+| 2 | `/health` said **Elasticsearch: down** while Elasticsearch itself was green. | Opened Elasticsearch directly (`localhost:9200`) and saw it was healthy, so the problem was in our service. | Same cause as 1. The health check catches the error, so it only showed "down". |
+| 3 | The tests never caught bug 1. | After the fix: all tests passed before it too. | Every search test used a fake Elasticsearch, so the real client was never built. Lesson: keep at least one test that uses the real library, even without a real server. |
+
+## Design problems
+
+| # | Problem | Fix |
+| --- | --- | --- |
+| 4 | The search index went out of date: after a product changed, someone had to call the reindex endpoint by hand. | The Product Service sends an event to RabbitMQ after each change, and a listener updates Elasticsearch. The listener reads the product again from PostgreSQL, so old or repeated events cannot put wrong data in the index. |
+| 5 | The search index is empty on the very first start. | In the platform compose file a one-time container (`products-reindex`) fills it once the service is healthy. |
+| 6 | Services started from different compose files could not reach each other (each file gets its own Docker network). Prometheus could not reach the Product Service. | Every compose file uses the same network name, `ecommerce`. |
+| 7 | Port clash: Prometheus uses 9090 by default, which is the User Service port. Grafana uses 3000, which is the store UI port. | Prometheus is on 9092 and Grafana on 3001 on the host. |
+| 8 | Containers start in random order, and RabbitMQ or Consul may not be ready when the Product Service starts. | The service connects to both in the background and retries (1, 2, 4 ... 30 seconds). It never fails to start because of them. |
+| 9 | If RabbitMQ is down, should a product change fail? | No. The change is saved, a warning is logged, `/health` shows degraded. Search can be rebuilt with reindex. |
+| 10 | A message that keeps failing would be retried forever. | It is retried once, then RabbitMQ moves it to a `.dead` queue where it can be seen. |
+| 11 | Metrics with the real path (`/api/v1/products/301671`) would create one time series per product and slow Prometheus down. | Metrics use the route template (`/api/v1/products/{product_id}`). |
+| 12 | The logging stack logged itself, and Grafana filled with its own lines. At first they were filtered by compose project name, which stopped working once the stack was included in the platform compose file. | Filtered by service name (`loki`, `alloy`, `prometheus`, `blackbox`, `grafana`) instead. |
+| 13 | While RabbitMQ was starting, the RabbitMQ library logged every failed attempt as an **error**, so the Grafana error panel filled up during a normal start. | Hid that library's connection logger. Our own code logs one warning per attempt instead. |
+
+## Set-up problems
+
+| # | Problem | Fix |
+| --- | --- | --- |
+| 14 | `docker compose` said the file did not exist. | The command was run from the home folder. It has to be run from the project folder (`cd e-commerce-microservices`). |
+| 15 | The store UI's `package-lock.json` downloads 5 packages from a Chinese npm mirror (`registry.npmmirror.com`). `npm ci` fails on networks that block it. | Not fixed (store UI is Alim's). Noted in `docs/architecture/platform.md`. |
+| 16 | The Cart Service tests could not run offline: Gradle downloads itself the first time. | They run in the CI workflow on GitHub instead. |
+
+## Known limits we kept
+
+- An event can be lost if the service crashes between saving a change and
+  sending the event. The outbox pattern would fix it; for search, a reindex
+  covers it.
+- Consul runs in dev mode (one node, in memory) and Grafana has no login.
+  Fine for a local demo, not for production.
+
+## What was checked on a real machine
+
+On Deniz's Mac, with Docker: the Product Service, PostgreSQL, Elasticsearch,
+RabbitMQ, Consul, Loki, Alloy, Prometheus and the blackbox exporter all ran.
+RabbitMQ had both queues, Consul showed the service as passing, Prometheus
+found the service through Consul and read its metrics and RabbitMQ's, and
+after the fix the index held all 12 products and search returned results.

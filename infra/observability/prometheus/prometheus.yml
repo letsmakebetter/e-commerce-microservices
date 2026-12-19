@@ -1,0 +1,67 @@
+# Prometheus: collects numbers (metrics) from the platform every 15 seconds.
+#
+# Three sources:
+#   services - every service registered in Consul with the "metrics" tag.
+#              A new instance is scraped as soon as it registers.
+#   health   - the blackbox exporter calls each service's health endpoint from
+#              outside, so every service has an up/down and a response time,
+#              even one that has no /metrics yet.
+#   rabbitmq - queue sizes from RabbitMQ's built-in Prometheus plugin.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - alerts.yml   # relative to this file
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: services
+    consul_sd_configs:
+      - server: consul:8500
+        tags: ["metrics"]
+    relabel_configs:
+      # service="product-service", instance="product-service-<container id>"
+      - source_labels: [__meta_consul_service]
+        target_label: service
+      - source_labels: [__meta_consul_service_id]
+        target_label: instance
+      # The path the service gave in its Consul metadata (default /metrics).
+      - source_labels: [__meta_consul_service_metadata_metrics_path]
+        regex: (.+)
+        target_label: __metrics_path__
+
+  - job_name: health
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets: ["http://products:8000/ready"]
+        labels: { service: product-service }
+      - targets: ["http://users:9090/health"]
+        labels: { service: user-service }
+      - targets: ["http://cart:8080/ready"]
+        labels: { service: cart-service }
+      - targets: ["http://api-gateway:4000/health"]
+        labels: { service: api-gateway }
+      - targets: ["http://store-ui:80/"]
+        labels: { service: store-ui }
+    relabel_configs:
+      # Ask the blackbox exporter to call the target, and keep the target URL
+      # as a label.
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: target
+      - target_label: __address__
+        replacement: blackbox:9115
+
+  - job_name: rabbitmq
+    metrics_path: /metrics/per-object
+    static_configs:
+      - targets: ["rabbitmq:15692"]
+        labels: { service: rabbitmq }

@@ -15,7 +15,7 @@ flowchart TB
 
     subgraph Edge["Entry point"]
         UI["Frontend<br/>React, JavaScript"]
-        GW["API Gateway<br/>TypeScript, Express or NestJS<br/><i>not assigned yet</i>"]
+        GW["API Gateway<br/>TypeScript, Express"]
     end
 
     subgraph Services["Business services"]
@@ -48,13 +48,12 @@ flowchart TB
     OS -. "price and stock<br/>for a sku" .-> PS
 
     classDef mine fill:#1f6feb,stroke:#1f6feb,color:#fff
-    classDef missing stroke-dasharray: 5 5
     class PS,PG,ES mine
-    class GW missing
 ```
 
-The blue boxes are this branch's scope. The dashed box is the one component
-nobody owns yet.
+The blue boxes are this branch's scope. The diagram shows the design in the
+brief; how the services are actually run together is in
+[`platform.md`](platform.md).
 
 The dotted arrow is the only service-to-service call in the design: when an
 order is placed, the Order Service asks the Product Service for the price and
@@ -189,15 +188,14 @@ way. There are tests for both, in
 
 ```mermaid
 flowchart LR
-    subgraph Now["Today"]
-        A1["Catalog changes<br/>in PostgreSQL"] --> A2["Someone calls<br/>POST /api/v1/index/reindex"]
-        A2 --> A3["Elasticsearch<br/>rebuilt from PostgreSQL"]
+    subgraph Auto["Every change - through the message broker"]
+        B1["Catalog change<br/>committed in PostgreSQL"] --> B2["Product Service sends<br/>product.updated, product.stock_changed, ..."]
+        B2 --> B3[["RabbitMQ"]]
+        B3 --> B4["Search listener reads PostgreSQL<br/>and updates Elasticsearch"]
     end
 
-    subgraph Later["Planned - the brief's message broker"]
-        B1["Catalog changes"] --> B2["Product Service publishes<br/>product.changed"]
-        B2 --> B3[["RabbitMQ"]]
-        B3 --> B4["Index updated<br/>automatically"]
+    subgraph Manual["Full rebuild - still available"]
+        A2["POST /api/v1/index/reindex"] --> A3["Elasticsearch<br/>rebuilt from PostgreSQL"]
     end
 ```
 
@@ -205,6 +203,7 @@ PostgreSQL is the source of truth; Elasticsearch is a derived read model that
 can be thrown away and rebuilt. Losing it costs search, not the catalog, and
 `/health` reports `degraded` rather than the service failing.
 
-Reindexing is manual today. The brief's message broker requirement (RabbitMQ or
-Kafka) is what turns the left box into the right one; it is written down as a
-known limitation rather than hidden.
+Every change now reaches the index a moment after it is committed, through
+RabbitMQ. The full reindex is kept for the first start and for recovering
+after Elasticsearch was down. Details:
+[`messaging-and-discovery.md`](messaging-and-discovery.md).
