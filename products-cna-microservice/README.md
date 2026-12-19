@@ -147,7 +147,7 @@ pip install -r requirements-dev.txt
 TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5432/products_test pytest
 ```
 
-188 tests. They run against a real PostgreSQL, because the catalog queries use
+191 tests. They run against a real PostgreSQL, because the catalog queries use
 PostgreSQL features a SQLite stand-in would not reproduce. Elasticsearch, RabbitMQ
 and Consul are replaced by stubs, so the suite needs none of them.
 

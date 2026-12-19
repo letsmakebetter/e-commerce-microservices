@@ -17,7 +17,8 @@ from app.core import metrics
 from app.core.errors import register_error_handlers
 from app.core.log import setup_logging
 from app.core.request_id import RequestIdMiddleware
-from app.db.config import Base, engine
+from app.db.config import engine
+from app.db.startup import database_setup
 from app.discovery.consul import get_registry
 from app.messaging import search_sync
 from app.messaging.broker import get_broker
@@ -33,17 +34,9 @@ log = logging.getLogger("product-service")
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    async with engine.begin() as connection:
-        await connection.run_sync(Base.metadata.create_all)
-
-    if settings.seed_on_start:
-        from app.data.seed import seed
-
-        result = await seed()
-        log.info(
-            "seeded the demo catalog",
-            extra={"fields": {"products": result["products"], "deals": result["deals"]}},
-        )
+    # Tables and demo data. If PostgreSQL is not up yet, this goes on in the
+    # background and /ready answers 503 until it is done.
+    await database_setup.start()
 
     # Both connect in the background, so start-up never waits for them.
     broker = get_broker()
@@ -58,6 +51,7 @@ async def lifespan(_: FastAPI):
 
     # Leave Consul first, so no new traffic arrives while shutting down.
     await registry.stop()
+    await database_setup.stop()
     await broker.close()
 
     from app.search.client import close as close_search

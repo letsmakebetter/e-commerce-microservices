@@ -8,6 +8,7 @@ from fastapi import APIRouter, Response
 from sqlalchemy import text
 
 from app.db.config import engine
+from app.db.startup import database_setup
 from app.messaging.broker import get_broker
 from app.search.client import ping as elastic_ping
 from app.settings import settings
@@ -58,6 +59,7 @@ async def health(response: Response) -> dict:
 
 @router.get("/ready")
 async def ready(response: Response) -> dict:
-    database_ok = await _database_up()
-    response.status_code = 200 if database_ok else 503
-    return {"ready": database_ok}
+    # Not ready while start-up is still waiting to create the tables.
+    ready = await _database_up() and not database_setup.pending
+    response.status_code = 200 if ready else 503
+    return {"ready": ready}
