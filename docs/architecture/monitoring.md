@@ -128,8 +128,9 @@ Consul with the tag `metrics`:
 
 - One Prometheus with 7 days of data on local disk.
 - No Alertmanager: alerts are visible, not sent.
-- Only the Product Service has its own metrics today. The others are covered
-  by the health checks until they add `/metrics`.
+- The Product and Order Services have their own metrics (same names and
+  labels, so the panels show both). The others are covered by the health
+  checks until they add `/metrics`.
 
 ## How it was tested
 

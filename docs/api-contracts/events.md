@@ -49,6 +49,18 @@ How it works and why: [`../architecture/messaging-and-discovery.md`](../architec
 Events are sent **after** the change is committed. A change that was
 rejected (409, 404, 400) sends nothing.
 
+## Order events (Order Service)
+
+Same exchange and envelope, with `orderId` instead of `productId`:
+
+| Type | When | `data` |
+| --- | --- | --- |
+| `order.paid` | an order was paid | `customerId`, `status`, `total` (string), `currency`, `items` (`sku`, `quantity`) |
+| `order.payment_failed` | the card was declined; the stock was given back | same |
+| `order.cancelled` | an order was cancelled; paid orders were refunded | same |
+
+A listener for all order events binds to `order.*`.
+
 ## Listening from another service
 
 1. Declare a durable queue of your own, named `<service>.<purpose>`, for

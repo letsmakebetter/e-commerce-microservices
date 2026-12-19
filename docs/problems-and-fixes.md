@@ -29,13 +29,23 @@ platform compose file. Owner: Deniz Sismanyazici (2103060009).
 | 14 | The logging stack logged itself, and Grafana filled with its own lines. At first they were filtered by compose project name, which stopped working once the stack was included in the platform compose file. | Filtered by service name (`loki`, `alloy`, `prometheus`, `blackbox`, `grafana`) instead. |
 | 15 | While RabbitMQ was starting, the RabbitMQ library logged every failed attempt as an **error**, so the Grafana error panel filled up during a normal start. | Hid that library's connection logger. Our own code logs one warning per attempt instead. |
 
+## Order Service design
+
+| # | Problem | Fix |
+| --- | --- | --- |
+| 16 | An order changes two services (stock in the Product Service, the order in MySQL) and there is no transaction across services. | Each step undoes its own work when a later step fails: reserved stock is given back when another item is out of stock, when the card is declined, and when a paid order is cancelled. |
+| 17 | If the client sent the price, anyone could change it. | The client sends only sku and quantity. The price is read from the Product Service. |
+| 18 | A double click on Pay would place two orders and take the stock twice. | The store sends an Idempotency-Key; the same key returns the first order. Stripe gets its own key per order, so a retry is not charged twice. |
+| 19 | Testing payments needs a Stripe account. | Without a key the payment is simulated, and it answers like Stripe's test cards (pm_card_visa pays, pm_card_chargeDeclined is declined). |
+| 20 | The Java service could not be compiled on the laptop or in the cloud workspace (no access to Maven). | Built and tested on GitHub Actions from a test branch; the 17 tests passed on the first run. |
+
 ## Set-up problems
 
 | # | Problem | Fix |
 | --- | --- | --- |
-| 16 | `docker compose` said the file did not exist. | The command was run from the home folder. It has to be run from the project folder (`cd e-commerce-microservices`). |
-| 17 | The store UI's `package-lock.json` downloads 5 packages from a Chinese npm mirror (`registry.npmmirror.com`). `npm ci` fails on networks that block it. | Not fixed (store UI is Alim's). Noted in `docs/architecture/platform.md`. |
-| 18 | The Cart Service tests could not run offline: Gradle downloads itself the first time. | They run in the CI workflow on GitHub instead. |
+| 21 | `docker compose` said the file did not exist. | The command was run from the home folder. It has to be run from the project folder (`cd e-commerce-microservices`). |
+| 22 | The store UI's `package-lock.json` downloads 5 packages from a Chinese npm mirror (`registry.npmmirror.com`). `npm ci` fails on networks that block it. | Not fixed (store UI is Alim's). Noted in `docs/architecture/platform.md`. |
+| 23 | The Cart Service tests could not run offline: Gradle downloads itself the first time. | They run in the CI workflow on GitHub instead, and passed there on 20 December 2026. |
 
 ## Known limits we kept
 
@@ -54,3 +64,11 @@ found the service through Consul and read its metrics and RabbitMQ's, and
 after the fix the index held all 12 products and search returned results.
 Grafana loaded both dashboards and both data sources. On GitHub, the new
 Platform workflow passed on the first push.
+
+On 20 December 2026 the whole system was started together in GitHub Actions,
+from a test branch that merged all three member branches: every service's
+tests passed (gateway, store UI, User, Cart, Product, Order), all six images
+built, the gateway reported every service up, and an order for 2 units of
+sku2441 came back PAID (291.98 USD) while the stock went from 24 to 22.
+Both the Product and Order Services were registered in Consul and scraped
+by Prometheus.

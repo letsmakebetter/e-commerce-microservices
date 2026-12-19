@@ -107,13 +107,13 @@ Done (details in `docs/architecture/`):
   ([`architecture/monitoring.md`](architecture/monitoring.md)).
 - **API documentation** - Swagger UI with every service at
   <http://localhost:8081>.
+- **Order Service** - Java, Spring Boot, MySQL, Stripe (test mode or
+  simulated), in `order-cna-microservice/`. The API Gateway still needs a
+  route for it (`docs/architecture/platform.md`).
 - **Gradle wrapper** - now committed in the Cart Service.
 
 Still open:
 
-- **Order Service** - the brief defines it in Java with **MySQL** and a Stripe
-  integration. The branch holds a Cart service with Redis: same language,
-  different data store and scope.
 - **User Service** - the brief defines it in **Node.js with Express and
   MongoDB**. The branch holds Python, FastAPI and PostgreSQL / SQLite.
 - **The other services in the shared tools** - only the Product Service sends
