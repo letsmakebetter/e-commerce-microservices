@@ -15,6 +15,13 @@ class Settings:
         for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
         if origin.strip()
     ]
+    consul_enabled: bool = os.getenv("CONSUL_ENABLED", "false").lower() == "true"
+    consul_url: str = os.getenv("CONSUL_URL", "http://localhost:8500")
+    consul_service_name: str = os.getenv("CONSUL_SERVICE_NAME", "user-profile")
+    consul_service_id: str = os.getenv("CONSUL_SERVICE_ID", "user-profile-1")
+    consul_service_address: str = os.getenv("CONSUL_SERVICE_ADDRESS", "127.0.0.1")
+    service_port: int = int(os.getenv("PORT", "9090"))
+    metrics_enabled: bool = os.getenv("METRICS_ENABLED", "true").lower() == "true"
 
 
 settings = Settings()

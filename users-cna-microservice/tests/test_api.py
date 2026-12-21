@@ -19,6 +19,10 @@ from app import app  # noqa: E402
 def test_user_registration_login_and_profile_flow():
     with TestClient(app) as client:
         assert client.get("/health").json() == {"status": "ok", "service": "user-profile"}
+        assert client.get("/ready").json() == {"status": "ok", "service": "user-profile"}
+        metrics = client.get("/metrics")
+        assert metrics.status_code == 200
+        assert "http_requests_total" in metrics.text
 
         registration = {
             "name": "Ada Lovelace",

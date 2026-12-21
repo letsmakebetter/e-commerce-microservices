@@ -30,12 +30,20 @@ Copy `.env.example` to `.env` and replace `JWT_SECRET_KEY` before deployment. En
 | `JWT_SECRET_KEY` | development-only value | JWT signing key; must be changed outside local development |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `60` | Access-token lifetime |
 | `CORS_ORIGINS` | `http://localhost:3000` | Comma-separated allowed frontend origins |
+| `METRICS_ENABLED` | `true` | Expose Prometheus metrics at `/metrics` |
+| `CONSUL_ENABLED` | `false` | Register the instance with Consul on startup |
+| `CONSUL_URL` | `http://localhost:8500` | Consul agent HTTP API base URL |
+| `CONSUL_SERVICE_NAME` | `user-profile` | Name advertised to Consul |
+| `CONSUL_SERVICE_ID` | `user-profile-1` | Unique Consul instance ID |
+| `CONSUL_SERVICE_ADDRESS` | `127.0.0.1` | Address reachable by Consul health checks |
 
 ## API
 
 | Method | Route | Authentication | Purpose |
 | --- | --- | --- | --- |
 | `GET` | `/health` | No | Service health check |
+| `GET` | `/ready` | No | Readiness check; verifies the database connection |
+| `GET` | `/metrics` | No | Prometheus HTTP request metrics |
 | `POST` | `/auth/register` | No | Create an account |
 | `POST` | `/auth/login` | No | Receive a bearer JWT |
 | `GET` | `/users/me` | Bearer token | Read the signed-in user's profile |
@@ -72,3 +80,5 @@ pipenv run pytest
 docker build -t user-profile-service .
 docker run --rm -p 9090:9090 --env-file .env user-profile-service
 ```
+
+Set `CONSUL_ENABLED=true` and point `CONSUL_URL` at the Consul agent to enable automatic registration. The service registers `/ready` as its Consul HTTP health check and deregisters itself during graceful shutdown. Set `CONSUL_SERVICE_ADDRESS` to an address reachable from Consul (for example, the Compose service name in Docker Compose).
