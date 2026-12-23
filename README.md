@@ -1,17 +1,27 @@
 # E-Commerce Microservices Platform
 
-Initial repository structure for the SFWE415 Group 4 project. This `main` branch deliberately contains only the agreed project layout and coordination notes; implementation is developed in the member branches.
+Term project of SFWE415 Group 4: an online store built from small services behind one API gateway.
+
+## Run everything
+
+```bash
+docker compose -f infra/docker/docker-compose.yml up --build
+```
+
+The first run takes 10-15 minutes. Then open the store at <http://localhost:3000>; every other address is in
+[`docs/architecture/platform.md`](docs/architecture/platform.md).
 
 ## Components
 
-| Component | Planned technology | Owner branch |
-| --- | --- | --- |
-| User Profile | Python, FastAPI, PostgreSQL | `huseyin-burak-kasikci` |
-| Product Catalog | Node.js, Express, MongoDB | `deniz-sismanyazici` |
-| Search | Node.js, Elasticsearch | `deniz-sismanyazici` |
-| Shopping Cart | Java, Spring Boot, Redis | `alim-ozgur-ozturk` |
-| Web Interface | React, TypeScript/JavaScript, Material UI | `alim-ozgur-ozturk` |
-| API Gateway and infrastructure | Shared, to be agreed by the team | shared review |
+| Component | Folder | Technology | Owner |
+| --- | --- | --- | --- |
+| Web Interface | `store-ui/` | React, TypeScript, Material UI | Alim |
+| API Gateway | `api-gateway/` | TypeScript, Express | Alim |
+| Shopping Cart | `cart-cna-microservice/` | Java, Spring Boot, Redis | Alim |
+| Product Catalog, stock and search | `products-cna-microservice/` | Python, FastAPI, PostgreSQL, Elasticsearch | Deniz |
+| Orders and payment | `order-cna-microservice/` | Java, Spring Boot, MySQL, Stripe test mode | Deniz |
+| User Profile | `users-cna-microservice/` | Python, FastAPI, PostgreSQL | Hüseyin Burak |
+| Logging, messaging, discovery, monitoring, CI | `infra/`, `.github/workflows/` | Loki, RabbitMQ, Consul, Prometheus, Grafana | Deniz |
 
 ## Repository layout
 
@@ -24,7 +34,9 @@ Initial repository structure for the SFWE415 Group 4 project. This `main` branch
 |   `-- architecture/
 |-- infra/
 |   |-- docker/
-|   `-- kubernetes/
+|   |-- kubernetes/
+|   `-- observability/
+|-- order-cna-microservice/
 |-- products-cna-microservice/
 |-- search-cna-microservice/
 |-- store-ui/

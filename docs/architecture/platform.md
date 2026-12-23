@@ -99,7 +99,7 @@ live `/v3/api-docs`.
 | Cart Service tests | `./gradlew test` with a real Redis |
 | Order Service tests | `mvn test` (17 tests, in-memory database) |
 | Docker image (x5) | Each Dockerfile builds |
-| Whole platform starts and answers | Pull requests to `main` and manual runs: starts everything, waits for `/health/services`, calls each service through the gateway (products, register a user, save a cart, store page), checks the Product Service is in Consul and scraped by Prometheus, then stops |
+| Whole platform starts and answers | Pull requests to `main` and manual runs: starts everything, waits for `/health/services`, calls each service through the gateway, buys and cancels as a signed-in user, shops in a real browser (`store-ui/e2e/shop.mjs`), checks every service is in Consul and scraped by Prometheus, then stops |
 
 A service folder that is still empty on a branch is skipped, so the workflow
 passes on the member branches too. The test commands were run on a merged
@@ -111,23 +111,11 @@ so its job will run for the first time on GitHub.
 
 Found while setting this up. Nothing was changed in your folders:
 
-- **store-ui:** 5 packages in `package-lock.json` resolve to
-  `registry.npmmirror.com` instead of `registry.npmjs.org`. It works, but
-  `npm ci` breaks on networks that block that mirror. Running
-  `npm install --registry=https://registry.npmjs.org/` once and committing the
-  lockfile fixes it.
-- **User Service:** has `/health` but no `/ready`, so readiness cannot check
-  the database. The compose file gives it PostgreSQL instead of the SQLite
-  default, so users survive a restart.
-- **Cart, User, Gateway:** not registered in Consul yet, no `/metrics`, and
-  Cart / User do not write JSON logs. They still show in Grafana through the
-  health checks and the plain log lines. How to add each:
-  [`monitoring.md`](monitoring.md), [`messaging-and-discovery.md`](messaging-and-discovery.md),
-  [`../api-contracts/log-format.md`](../api-contracts/log-format.md).
-- **API Gateway, for the Order Service:** the gateway has no route for
-  orders yet. Two small additions in `api-gateway/src` would do it: an `orders`
-  target in `config.ts` (`ORDERS_SERVICE_URL`, default `http://localhost:8082`)
-  and a route in `routes/proxy.ts`:
-  `{ service: 'orders', prefixes: ['/api/v1/orders'], pathRewrite: { '^/api/v1/orders': '/orders' } }`.
-  In the compose file the gateway would then get `ORDERS_SERVICE_URL: http://order:8082`.
+- **User Service:** is registered in Consul as `user-profile` but without the `metrics` tag, so Prometheus has its own
+  job for it. It does not write JSON logs yet, so its lines show up in Grafana as plain text.
+
+Solved on 23 December 2026 (Alim): the store's lockfile only uses `registry.npmjs.org`; the cart and the gateway
+register in Consul, serve metrics and write JSON logs; the gateway has `/api/v1/orders` and finds the services
+through Consul; the store has accounts, checkout and an order list.
+
 - **Still missing from the brief:** the User Service in Node.js with MongoDB.

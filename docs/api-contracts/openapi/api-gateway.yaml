@@ -16,6 +16,10 @@ info:
     | `/api/v1/auth`, `/api/v1/users` | User Service | `/auth`, `/users` |
     | `/api/v1/products`, `/categories`, `/departments`, `/brands`, `/deals`, `/search`, `/index` | Product Service | unchanged |
     | `/api/v1/cart` | Cart Service | `/cart` |
+    | `/api/v1/orders` | Order Service | `/orders` |
+
+    Orders always need a token and always belong to the signed-in user. A cart
+    named `user-<id>` can only be used by that user; guest carts have a random id.
 
     The forwarded endpoints are described in each service's own spec (pick it
     at the top of this page).
@@ -59,6 +63,16 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Health" }
+  /metrics:
+    get:
+      tags: [System]
+      summary: Prometheus metrics
+      responses:
+        "200":
+          description: Metrics in the Prometheus text format
+          content:
+            text/plain:
+              schema: { type: string }
 components:
   schemas:
     Health:
@@ -72,4 +86,4 @@ components:
         dependencies:
           type: object
           additionalProperties: { type: string, enum: [up, down] }
-          example: { users: up, products: up, cart: down }
+          example: { users: up, products: up, cart: down, orders: up }

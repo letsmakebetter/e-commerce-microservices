@@ -65,6 +65,7 @@ level.
 | Service | JSON lines | Request id in logs | Notes |
 | --- | --- | --- | --- |
 | Product Service (Python) | yes | yes | `app/core/log.py`, `app/core/request_id.py` |
-| API Gateway (TypeScript) | yes | yes | `src/middleware/logger.ts`. Needs `level`, `service` and `message` added |
-| Cart / Order Service (Java) | no, plain text | no | Spring Boot: `logstash-logback-encoder` in `logback.xml`, request id in MDC |
+| API Gateway (TypeScript) | yes | yes | `src/log.ts`, `src/middleware/logger.ts` |
+| Cart Service (Java) | yes | yes | `logback.xml`, `RequestIdFilter.java` |
+| Order Service (Java) | yes | yes | `logback-spring.xml`, request id in MDC |
 | User Service (Python) | no | no | Same approach as the Product Service |

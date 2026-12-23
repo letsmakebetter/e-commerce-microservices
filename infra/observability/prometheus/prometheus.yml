@@ -35,6 +35,17 @@ scrape_configs:
         regex: (.+)
         target_label: __metrics_path__
 
+  # The User Service is in Consul without the "metrics" tag and names the route
+  # label "handler", so it has its own job.
+  - job_name: user-service
+    static_configs:
+      - targets: ["users:9090"]
+        labels: { service: user-service }
+    metric_relabel_configs:
+      - source_labels: [handler]
+        regex: (.+)
+        target_label: route
+
   - job_name: health
     metrics_path: /probe
     params:
@@ -42,13 +53,13 @@ scrape_configs:
     static_configs:
       - targets: ["http://products:8000/ready"]
         labels: { service: product-service }
-      - targets: ["http://users:9090/health"]
+      - targets: ["http://users:9090/ready"]
         labels: { service: user-service }
       - targets: ["http://cart:8080/ready"]
         labels: { service: cart-service }
       - targets: ["http://order:8082/ready"]
         labels: { service: order-service }
-      - targets: ["http://api-gateway:4000/health"]
+      - targets: ["http://api-gateway:4000/ready"]
         labels: { service: api-gateway }
       - targets: ["http://store-ui:80/"]
         labels: { service: store-ui }

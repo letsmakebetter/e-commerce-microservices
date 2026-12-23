@@ -1,0 +1,11 @@
+{
+  "name": "store-ui-e2e",
+  "private": true,
+  "description": "Shops in a real browser against the running platform",
+  "scripts": {
+    "test": "node shop.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.49.1"
+  }
+}

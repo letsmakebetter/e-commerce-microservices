@@ -49,7 +49,7 @@ paths:
   /cart:
     get:
       tags: [Cart]
-      summary: List all carts (testing only)
+      summary: List all carts (testing only, refused by the gateway)
       responses:
         "200":
           description: All carts
@@ -131,7 +131,7 @@ components:
       type: object
       properties:
         status: { type: string, enum: [ok, degraded] }
-        service: { type: string, example: cart }
+        service: { type: string, example: cart-service }
         version: { type: string, example: 1.0.0 }
         uptimeSeconds: { type: integer }
         dependencies:

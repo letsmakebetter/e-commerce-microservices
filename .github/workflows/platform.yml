@@ -298,10 +298,62 @@ jobs:
           echo "stock before $before, after $after"
           [ "$after" -eq "$((before - 2))" ]
 
-      - name: The Product and Order Services are registered in Consul and scraped by Prometheus
+      - name: Buy as a signed-in user through the gateway
         run: |
           set -e
-          for name in product-service order-service; do
+          api=http://localhost:4000/api/v1
+          field() { python3 -c "import json,sys; print(json.load(sys.stdin)$1)"; }
+          expect() { # expect <status> <curl arguments>
+            want=$1; shift
+            got=$(curl -s -o /tmp/answer.json -w '%{http_code}' "$@")
+            if [ "$got" != "$want" ]; then echo "expected $want, got $got: $*"; cat /tmp/answer.json; exit 1; fi
+          }
+          token_of() {
+            curl -fsS -X POST $api/auth/login -H "Content-Type: application/json" \
+              -d "{\"email\":\"$1\",\"password\":\"ci-password-123\"}" | field "['access_token']"
+          }
+          curl -fsS -X POST $api/auth/register -H "Content-Type: application/json" \
+            -d '{"name":"Other User","email":"other@example.com","mobile":"+905550000001","password":"ci-password-123"}' > /dev/null
+          token=$(token_of ci@example.com); other=$(token_of other@example.com)
+          id=$(curl -fsS $api/users/me -H "Authorization: Bearer $token" | field "['id']")
+          json="Content-Type: application/json"
+
+          cart="{\"customerId\":\"user-$id\",\"currency\":\"USD\",\"items\":[{\"productId\":\"301671\",\"sku\":\"sku2441\",\"title\":\"Pumps\",\"quantity\":1,\"price\":145.99,\"currency\":\"USD\"}]}"
+          expect 200 -X POST $api/cart -H "$json" -H "Authorization: Bearer $token" -d "$cart"
+          expect 401 $api/cart/user-$id
+          expect 403 $api/cart/user-$id -H "Authorization: Bearer $other"
+          expect 403 $api/cart
+
+          order='{"items":[{"sku":"sku2441","quantity":1}],"paymentMethod":"pm_card_visa"}'
+          expect 401 -X POST $api/orders -H "$json" -d "$order"
+          expect 201 -X POST $api/orders -H "$json" -H "Authorization: Bearer $token" -H "Idempotency-Key: ci-1" -d "$order"
+          order_id=$(field "['id']" < /tmp/answer.json)
+          expect 200 -X POST $api/orders -H "$json" -H "Authorization: Bearer $token" -H "Idempotency-Key: ci-1" -d "$order"
+          [ "$(field "['id']" < /tmp/answer.json)" = "$order_id" ]
+          expect 402 -X POST $api/orders -H "$json" -H "Authorization: Bearer $token" \
+            -d '{"items":[{"sku":"sku2441","quantity":1}],"paymentMethod":"pm_card_chargeDeclined"}'
+          expect 404 $api/orders/$order_id -H "Authorization: Bearer $other"
+          expect 200 -X POST $api/orders/$order_id/cancel -H "Authorization: Bearer $token"
+          [ "$(field "['status']" < /tmp/answer.json)" = "CANCELLED" ]
+          expect 200 $api/orders -H "Authorization: Bearer $other"
+          [ "$(cat /tmp/answer.json)" = "[]" ]
+          echo "cart and order rules hold"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Shop in a real browser (store UI -> gateway -> every service)
+        working-directory: store-ui/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          node shop.mjs
+
+      - name: Every service is registered in Consul and scraped by Prometheus
+        run: |
+          set -e
+          for name in product-service order-service cart-service user-profile api-gateway; do
             for attempt in $(seq 1 12); do
               if curl -fsS "http://localhost:8500/v1/health/service/$name?passing=true" | grep -q "\"$name\""; then
                 echo "$name registered in Consul"; break
@@ -311,11 +363,17 @@ jobs:
             done
           done
           for attempt in $(seq 1 12); do
-            if curl -fsS 'http://localhost:9092/api/v1/query?query=up%7Bjob%3D%22services%22%7D' | grep -q '"value":\[[^]]*,"1"\]'; then
-              echo "scraped by Prometheus"; exit 0
-            fi
+            curl -fsS 'http://localhost:9092/api/v1/query?query=count%20by%20(service)%20(http_requests_total)' > /tmp/scraped.json
+            missing=$(python3 - <<'PY'
+          import json
+          found = {r["metric"].get("service") for r in json.load(open("/tmp/scraped.json"))["data"]["result"]}
+          print(" ".join(sorted({"product-service", "order-service", "cart-service", "user-service", "api-gateway"} - found)))
+          PY
+          )
+            if [ -z "$missing" ]; then echo "every service is scraped by Prometheus"; exit 0; fi
             sleep 5
           done
+          echo "no request metrics from: $missing"
           exit 1
 
       - name: Logs of the services that failed

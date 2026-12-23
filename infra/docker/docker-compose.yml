@@ -128,6 +128,11 @@ services:
     command: ["agent", "-dev", "-client=0.0.0.0", "-ui"]
     ports:
       - "8500:8500"
+    healthcheck:
+      test: ["CMD", "consul", "members"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
   # ---------------------------------------------------------------- services
 
@@ -184,10 +189,16 @@ services:
       DATABASE_URL: postgresql+asyncpg://postgres:postgres@users-db:5432/users
       JWT_SECRET_KEY: *jwt-secret
       CORS_ORIGINS: http://localhost:3000,http://localhost:8081
+      CONSUL_ENABLED: "true"
+      CONSUL_URL: http://consul:8500
+      CONSUL_SERVICE_ADDRESS: users
     ports:
       - "9090:9090"
     depends_on:
       users-db:
+        condition: service_healthy
+      # Registers once, while it starts, so Consul has to answer by then.
+      consul:
         condition: service_healthy
 
   # Java, Spring Boot - Alim Ozgur Ozturk
@@ -196,11 +207,16 @@ services:
     environment:
       SPRING_REDIS_HOST: cart-redis
       SPRING_REDIS_PORT: "6379"
+      CONSUL_URL: http://consul:8500
+      SERVICE_ADDRESS: cart
+      SERVICE_PORT: "8080"
     ports:
       - "8080:8080"
     depends_on:
       cart-redis:
         condition: service_healthy
+      consul:
+        condition: service_started
 
   # Java, Spring Boot - places orders, reserves stock in the Product Service,
   # takes payment. Simulated payments unless STRIPE_SECRET_KEY (sk_test_...) is set.
@@ -238,6 +254,10 @@ services:
       USERS_SERVICE_URL: http://users:9090
       PRODUCTS_SERVICE_URL: http://products:8000
       CART_SERVICE_URL: http://cart:8080
+      ORDERS_SERVICE_URL: http://order:8082
+      # Finds the services in Consul; the addresses above are the fallback.
+      CONSUL_URL: http://consul:8500
+      SERVICE_ADDRESS: api-gateway
       # Must match the User Service, which signs the tokens.
       JWT_SECRET_KEY: *jwt-secret
       CART_REQUIRES_AUTH: "false"
@@ -247,6 +267,7 @@ services:
       - products
       - users
       - cart
+      - order
 
   # React - Alim Ozgur Ozturk
   store-ui:
