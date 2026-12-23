@@ -1,0 +1,25 @@
+server:
+  port: ${PORT:8080}
+  error:
+    include-message: always
+
+spring:
+  application:
+    name: cart
+  redis:
+    host: ${SPRING_REDIS_HOST:localhost}
+    port: ${SPRING_REDIS_PORT:6379}
+    password: ${SPRING_REDIS_PASSWORD:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+
+# Service discovery. Without a Consul URL the service does not register.
+consul:
+  url: ${CONSUL_URL:}
+service:
+  address: ${SERVICE_ADDRESS:localhost}
+  port: ${SERVICE_PORT:${server.port}}

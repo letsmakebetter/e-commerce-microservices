@@ -1,0 +1,90 @@
+// Grafana Alloy: collects the logs of every Docker container on this machine
+// and sends them to Loki.
+//
+// No service needs a logging library or a Loki client: each one only writes
+// to stdout. Lines in the team's JSON format (docs/api-contracts/log-format.md)
+// get a "level" label; any other line is still stored as plain text.
+
+// 1. Find the running containers through the Docker socket.
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+}
+
+// 2. Turn Docker metadata into Loki labels.
+discovery.relabel "containers" {
+  targets = []
+
+  // "/ecommerce-products" -> container="ecommerce-products"
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  // The compose service name ("products", "cart", "api-gateway", ...).
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  // The compose project ("ecommerce-products", ...).
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "compose_project"
+  }
+
+  // A container started with plain "docker run" has no compose service name,
+  // so fall back to the container name.
+  rule {
+    source_labels = ["service", "container"]
+    regex         = ";(.+)"
+    target_label  = "service"
+  }
+
+  // Leave out the observability stack itself, so Grafana only shows the
+  // platform. Matched by service name, because the stack can run in its own
+  // compose project or inside the platform one.
+  rule {
+    source_labels = ["service"]
+    regex         = "loki|alloy|prometheus|blackbox|grafana"
+    action        = "drop"
+  }
+}
+
+// 3. Read each container's stdout and stderr.
+loki.source.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  targets          = discovery.docker.containers.targets
+  relabel_rules    = discovery.relabel.containers.rules
+  refresh_interval = "5s"
+  forward_to       = [loki.process.platform.receiver]
+}
+
+// 4. Read the level from JSON lines and make it a label.
+//    requestId stays inside the line: it is different on every request, so it
+//    must not be a label. Search it with:  {service=~".+"} |= "<request id>"
+loki.process "platform" {
+  stage.json {
+    expressions = { level = "level" }
+  }
+
+  // Java services write INFO, Python and Node services write info: use one spelling.
+  stage.template {
+    source   = "level"
+    template = "{{ ToLower .Value }}"
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+// 5. Push to Loki.
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

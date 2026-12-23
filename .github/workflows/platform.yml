@@ -1,0 +1,385 @@
+# Continuous integration for the whole platform.
+#
+# The Product Service keeps its own workflow (products-service.yml). This one
+# covers everything else, without changing any service's code:
+#
+#   configs   - every compose file, Prometheus, Alloy, Loki, blackbox,
+#               Grafana dashboards and OpenAPI files are valid
+#   tests     - the tests of the API Gateway, store UI, User Service, Cart
+#               Service and Order Service
+#   images    - every Dockerfile builds
+#   platform  - the whole platform starts with docker compose and answers
+#               through the gateway (pull requests to main, or by hand)
+#
+# A service folder that is still empty on a branch is skipped, so the workflow
+# also passes on the member branches before they are merged.
+
+name: Platform
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: platform-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    name: Which services are on this branch
+    runs-on: ubuntu-latest
+    outputs:
+      gateway: ${{ steps.find.outputs.gateway }}
+      store-ui: ${{ steps.find.outputs.store-ui }}
+      users: ${{ steps.find.outputs.users }}
+      cart: ${{ steps.find.outputs.cart }}
+      order: ${{ steps.find.outputs.order }}
+      products: ${{ steps.find.outputs.products }}
+      all: ${{ steps.find.outputs.all }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: find
+        run: |
+          has() { if [ -f "$1" ]; then echo true; else echo false; fi; }
+          {
+            echo "gateway=$(has api-gateway/package.json)"
+            echo "store-ui=$(has store-ui/package.json)"
+            echo "users=$(has users-cna-microservice/Pipfile)"
+            echo "cart=$(has cart-cna-microservice/build.gradle)"
+            echo "order=$(has order-cna-microservice/pom.xml)"
+            echo "products=$(has products-cna-microservice/requirements.txt)"
+          } >> "$GITHUB_OUTPUT"
+          if [ -f api-gateway/package.json ] && [ -f store-ui/package.json ] \
+            && [ -f users-cna-microservice/Pipfile ] && [ -f cart-cna-microservice/build.gradle ] \
+            && [ -f products-cna-microservice/requirements.txt ] && [ -f order-cna-microservice/pom.xml ]; then
+            echo "all=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "all=false" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$GITHUB_OUTPUT"
+
+  configs:
+    name: Configuration files are valid
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compose files
+        run: |
+          for file in infra/docker/docker-compose*.yml; do
+            echo "checking $file"
+            docker compose -f "$file" config --quiet
+          done
+
+      - name: Prometheus config and alert rules
+        run: |
+          docker run --rm -v "$PWD/infra/observability/prometheus:/etc/prometheus:ro" \
+            --entrypoint promtool prom/prometheus:v3.17.0 \
+            check config /etc/prometheus/prometheus.yml
+
+      - name: Alloy config
+        run: |
+          docker run --rm -v "$PWD/infra/observability/alloy:/etc/alloy:ro" \
+            grafana/alloy:v1.23.0 fmt /etc/alloy/config.alloy > /dev/null
+
+      - name: Loki config
+        run: |
+          docker run --rm -v "$PWD/infra/observability/loki:/etc/loki:ro" \
+            grafana/loki:3.7.11 -config.file=/etc/loki/config.yaml -verify-config
+
+      - name: Blackbox exporter config
+        run: |
+          docker run --rm -v "$PWD/infra/observability/blackbox:/etc/blackbox:ro" \
+            prom/blackbox-exporter:v0.30.0 --config.file=/etc/blackbox/blackbox.yml --config.check
+
+      - name: Grafana dashboards are valid JSON
+        run: |
+          for file in infra/observability/grafana/dashboards/*.json; do
+            python3 -m json.tool "$file" > /dev/null && echo "ok $file"
+          done
+
+      - name: OpenAPI files
+        run: |
+          pip install --quiet openapi-spec-validator==0.7.1
+          for file in docs/api-contracts/openapi/*.yaml; do
+            openapi-spec-validator "$file"
+          done
+
+  gateway:
+    name: API Gateway tests
+    needs: detect
+    if: needs.detect.outputs.gateway == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api-gateway
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: api-gateway/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  store-ui:
+    name: Store UI tests and build
+    needs: detect
+    if: needs.detect.outputs.store-ui == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: store-ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          # Same version as the Dockerfile.
+          node-version: "18"
+          cache: npm
+          cache-dependency-path: store-ui/package-lock.json
+      - run: npm ci
+      - run: npm test -- --watchAll=false
+        env:
+          CI: "true"
+      - run: npm run build
+        env:
+          # Warnings must not fail the build (react-scripts treats them as errors when CI=true).
+          CI: "false"
+          REACT_APP_USE_MOCKS: "false"
+
+  users:
+    name: User Service tests
+    needs: detect
+    if: needs.detect.outputs.users == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: users-cna-microservice
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pipenv
+      - run: pipenv sync --dev
+      - run: pipenv run pytest -q
+
+  cart:
+    name: Cart Service tests
+    needs: detect
+    if: needs.detect.outputs.cart == 'true'
+    runs-on: ubuntu-latest
+    # The tests store carts in a real Redis.
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: cart-cna-microservice
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - run: chmod +x gradlew
+      - run: ./gradlew test --no-daemon
+        env:
+          SPRING_REDIS_HOST: localhost
+          SPRING_REDIS_PORT: "6379"
+
+  order:
+    name: Order Service tests
+    needs: detect
+    if: needs.detect.outputs.order == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: order-cna-microservice
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: maven
+      # The tests use an in-memory database and stubs: no MySQL, RabbitMQ or Stripe needed.
+      - run: mvn -B test
+
+  images:
+    name: Docker image (${{ matrix.dir }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        dir:
+          - products-cna-microservice
+          - users-cna-microservice
+          - cart-cna-microservice
+          - api-gateway
+          - store-ui
+          - order-cna-microservice
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        if: hashFiles(format('{0}/Dockerfile', matrix.dir)) != ''
+        run: docker build -t "ecommerce/${{ matrix.dir }}:ci" "${{ matrix.dir }}"
+      - name: Skipped
+        if: hashFiles(format('{0}/Dockerfile', matrix.dir)) == ''
+        run: echo "${{ matrix.dir }} has no Dockerfile on this branch yet"
+
+  platform:
+    name: Whole platform starts and answers
+    needs: [detect, configs]
+    if: >-
+      needs.detect.outputs.all == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event_name == 'pull_request' && github.base_ref == 'main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      COMPOSE: docker compose -f infra/docker/docker-compose.yml
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and start
+        run: $COMPOSE up -d --build
+
+      - name: Wait until every service answers through the gateway
+        run: |
+          for attempt in $(seq 1 60); do
+            status=$(curl -s -o /tmp/health.json -w '%{http_code}' http://localhost:4000/health/services || true)
+            if [ "$status" = "200" ]; then cat /tmp/health.json; echo; exit 0; fi
+            sleep 5
+          done
+          echo "Not every service came up:"; cat /tmp/health.json || true
+          exit 1
+
+      - name: Call each service through the gateway
+        run: |
+          set -e
+          curl -fsS "http://localhost:4000/api/v1/products?limit=1" | head -c 300; echo
+          curl -fsS "http://localhost:4000/api/v1/deals" | head -c 200; echo
+          curl -fsS -X POST http://localhost:4000/api/v1/auth/register \
+            -H "Content-Type: application/json" \
+            -d '{"name":"CI User","email":"ci@example.com","mobile":"+905550000000","password":"ci-password-123"}' | head -c 200; echo
+          curl -fsS -X POST http://localhost:4000/api/v1/cart \
+            -H "Content-Type: application/json" \
+            -d '{"customerId":"ci@example.com","items":[{"productId":"p-1","sku":"sku-1","title":"CI","quantity":1,"price":1.5,"currency":"USD"}],"currency":"USD"}' | head -c 200; echo
+          curl -fsS http://localhost:3000/ > /dev/null && echo "store UI answers"
+
+      - name: Place an order (Order Service -> Product Service stock, simulated payment)
+        run: |
+          set -e
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://localhost:8082/ready > /dev/null; then break; fi
+            sleep 5
+          done
+          before=$(curl -fsS http://localhost:8000/api/v1/products/301671 | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["stock"])')
+          curl -fsS -X POST http://localhost:8082/orders \
+            -H "Content-Type: application/json" \
+            -d '{"customerId":"ci@example.com","items":[{"sku":"sku2441","quantity":2}]}' | tee /tmp/order.json; echo
+          grep -q '"status":"PAID"' /tmp/order.json
+          after=$(curl -fsS http://localhost:8000/api/v1/products/301671 | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"]["stock"])')
+          echo "stock before $before, after $after"
+          [ "$after" -eq "$((before - 2))" ]
+
+      - name: Buy as a signed-in user through the gateway
+        run: |
+          set -e
+          api=http://localhost:4000/api/v1
+          field() { python3 -c "import json,sys; print(json.load(sys.stdin)$1)"; }
+          expect() { # expect <status> <curl arguments>
+            want=$1; shift
+            got=$(curl -s -o /tmp/answer.json -w '%{http_code}' "$@")
+            if [ "$got" != "$want" ]; then echo "expected $want, got $got: $*"; cat /tmp/answer.json; exit 1; fi
+          }
+          token_of() {
+            curl -fsS -X POST $api/auth/login -H "Content-Type: application/json" \
+              -d "{\"email\":\"$1\",\"password\":\"ci-password-123\"}" | field "['access_token']"
+          }
+          curl -fsS -X POST $api/auth/register -H "Content-Type: application/json" \
+            -d '{"name":"Other User","email":"other@example.com","mobile":"+905550000001","password":"ci-password-123"}' > /dev/null
+          token=$(token_of ci@example.com); other=$(token_of other@example.com)
+          id=$(curl -fsS $api/users/me -H "Authorization: Bearer $token" | field "['id']")
+          json="Content-Type: application/json"
+
+          cart="{\"customerId\":\"user-$id\",\"currency\":\"USD\",\"items\":[{\"productId\":\"301671\",\"sku\":\"sku2441\",\"title\":\"Pumps\",\"quantity\":1,\"price\":145.99,\"currency\":\"USD\"}]}"
+          expect 200 -X POST $api/cart -H "$json" -H "Authorization: Bearer $token" -d "$cart"
+          expect 401 $api/cart/user-$id
+          expect 403 $api/cart/user-$id -H "Authorization: Bearer $other"
+          expect 403 $api/cart
+
+          order='{"items":[{"sku":"sku2441","quantity":1}],"paymentMethod":"pm_card_visa"}'
+          expect 401 -X POST $api/orders -H "$json" -d "$order"
+          expect 201 -X POST $api/orders -H "$json" -H "Authorization: Bearer $token" -H "Idempotency-Key: ci-1" -d "$order"
+          order_id=$(field "['id']" < /tmp/answer.json)
+          expect 200 -X POST $api/orders -H "$json" -H "Authorization: Bearer $token" -H "Idempotency-Key: ci-1" -d "$order"
+          [ "$(field "['id']" < /tmp/answer.json)" = "$order_id" ]
+          expect 402 -X POST $api/orders -H "$json" -H "Authorization: Bearer $token" \
+            -d '{"items":[{"sku":"sku2441","quantity":1}],"paymentMethod":"pm_card_chargeDeclined"}'
+          expect 404 $api/orders/$order_id -H "Authorization: Bearer $other"
+          expect 200 -X POST $api/orders/$order_id/cancel -H "Authorization: Bearer $token"
+          [ "$(field "['status']" < /tmp/answer.json)" = "CANCELLED" ]
+          expect 200 $api/orders -H "Authorization: Bearer $other"
+          [ "$(cat /tmp/answer.json)" = "[]" ]
+          echo "cart and order rules hold"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Shop in a real browser (store UI -> gateway -> every service)
+        working-directory: store-ui/e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          node shop.mjs
+
+      - name: Every service is registered in Consul and scraped by Prometheus
+        run: |
+          set -e
+          for name in product-service order-service cart-service user-profile api-gateway; do
+            for attempt in $(seq 1 12); do
+              if curl -fsS "http://localhost:8500/v1/health/service/$name?passing=true" | grep -q "\"$name\""; then
+                echo "$name registered in Consul"; break
+              fi
+              [ "$attempt" -eq 12 ] && exit 1
+              sleep 5
+            done
+          done
+          for attempt in $(seq 1 12); do
+            curl -fsS 'http://localhost:9092/api/v1/query?query=count%20by%20(service)%20(http_requests_total)' > /tmp/scraped.json
+            missing=$(python3 - <<'PY'
+          import json
+          found = {r["metric"].get("service") for r in json.load(open("/tmp/scraped.json"))["data"]["result"]}
+          print(" ".join(sorted({"product-service", "order-service", "cart-service", "user-service", "api-gateway"} - found)))
+          PY
+          )
+            if [ -z "$missing" ]; then echo "every service is scraped by Prometheus"; exit 0; fi
+            sleep 5
+          done
+          echo "no request metrics from: $missing"
+          exit 1
+
+      - name: Logs of the services that failed
+        if: failure()
+        run: $COMPOSE ps -a && $COMPOSE logs --tail=80
+
+      - name: Stop
+        if: always()
+        run: $COMPOSE down -v
