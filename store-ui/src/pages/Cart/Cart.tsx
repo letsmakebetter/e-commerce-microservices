@@ -84,7 +84,7 @@ const Cart = () => {
                             <Typography variant="h6">Total: $ {(cart?.total ?? 0).toFixed(2)}</Typography>
                         </Grid>
                         <Grid item xs={6} sx={{ display: 'flex', justifyContent: 'flex-end' }}>
-                            <Button variant="contained" startIcon={<PaidIcon />}>Checkout</Button>
+                            <Button variant="contained" startIcon={<PaidIcon />} onClick={() => navigate('/checkout')}>Checkout</Button>
                         </Grid>
                     </Grid>
                 )}

@@ -1,6 +1,8 @@
+import { useNavigate } from 'react-router-dom';
 import data from '../../utils/assets'
 import './Home.css';
 import Card from '@mui/material/Card';
+import CardActionArea from '@mui/material/CardActionArea';
 import CardContent from '@mui/material/CardContent';
 import Typography from '@mui/material/Typography';
 import Box from '@mui/material/Box';
@@ -9,7 +11,8 @@ import Paper from '@mui/material/Paper';
 import Deals from '../../components/Deals/Deals'
 
 function Home() {
-  
+  const navigate = useNavigate();
+
   return (
     <div>
       <Box sx={{ flexGrow: 1, p: 2 }}>
@@ -25,12 +28,14 @@ function Home() {
                   data['categories'].map((category, index) => (
                     <Grid item key={index}>
                       <Card sx={{ width: 160, height: 200 }}>
-                        <CardContent>
-                          <Typography color="text.secondary" >
-                            {category.name}
-                          </Typography>
-                          <Box> <img src={category.image} height="128" alt={category.name}></img></Box>
-                        </CardContent>
+                        <CardActionArea sx={{ height: '100%' }} onClick={() => navigate(category.search)}>
+                          <CardContent>
+                            <Typography color="text.secondary" >
+                              {category.name}
+                            </Typography>
+                            <Box> <img src={category.image} height="128" alt={category.name}></img></Box>
+                          </CardContent>
+                        </CardActionArea>
                       </Card>
                     </Grid>
                   ))

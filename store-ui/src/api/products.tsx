@@ -30,7 +30,8 @@ const toProduct = (raw: any): Product => ({
     price: toNumber(raw.price),
     rating: toNumber(raw.rating),
     thumbnail: assetPath(raw.thumbnail),
-    variants: raw.variants ?? [],
+    // Search results only carry the skus.
+    variants: raw.variants ?? (raw.skus ?? []).map((sku: string) => ({ sku })),
 })
 
 export const getDeals = async (): Promise<Deal[]> => {
@@ -44,6 +45,23 @@ export const getDeals = async (): Promise<Deal[]> => {
         console.error('Could not load deals', err)
         return []
     }
+}
+
+export interface ProductFilter {
+    q?: string
+    category?: string
+}
+
+/** Text search goes to Elasticsearch, browsing a category to the catalog. */
+export const findProducts = async ({ q, category }: ProductFilter): Promise<Product[]> => {
+    if (useMocks) {
+        const text = q?.toLowerCase()
+        return mockProducts.filter((product) => !text || product.title.toLowerCase().includes(text))
+    }
+    const response = await axiosClient.get(apiUrl + (q ? 'api/v1/search' : 'api/v1/products'), {
+        params: { q: q || undefined, category: category || undefined, limit: 50 },
+    })
+    return (response.data?.data ?? []).map(toProduct)
 }
 
 const getProductByVariantSku = async (sku?: string): Promise<Product | undefined> => {

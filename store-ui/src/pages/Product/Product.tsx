@@ -2,12 +2,14 @@ import * as React from 'react';
 import { useParams, useNavigate } from "react-router-dom";
 import getProductByVariantSku from "../../api/products"
 import addToCart from "../../api/cart"
+import { errorMessage } from "../../api/errors"
 import { Product as ProductModel } from '../../types/product';
 import Paper from '@mui/material/Paper';
 import Box from '@mui/material/Box';
 import Grid from '@mui/material/Grid';
 import Typography from '@mui/material/Typography';
 import Button from '@mui/material/Button';
+import Alert from '@mui/material/Alert';
 import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
 import TextField from '@mui/material/TextField';
@@ -24,8 +26,9 @@ const Product = () => {
     const [product, setProduct] = React.useState<ProductModel | undefined>()
     const [loading, setLoading] = React.useState(true)
     const [quantity, setQuantity] = React.useState<number>(1);
+    const [error, setError] = React.useState<string | null>(null)
 
-    const changeQuantity = (value: number) => setQuantity(Math.max(1, value || 1));
+    const changeQuantity = (value: number) => setQuantity(Math.min(100, Math.max(1, Math.floor(value) || 1)));
 
     // run on load
     React.useEffect(() => {
@@ -43,16 +46,22 @@ const Product = () => {
         return <Box sx={{ p: 2 }}><Typography>Product not found.</Typography></Box>
     }
 
-    const handleAddToCart = async () => {
-        await addToCart({
-            productId: product._id,
-            sku: id ?? product.variants[0]?.sku ?? '',
-            title: product.title,
-            quantity,
-            price: product.price,
-            currency: product.currency
-        })
-        navigate('/cart')
+    const soldOut = product.stock === 0
+
+    const handleAddToCart = async (nextPage: string) => {
+        try {
+            await addToCart({
+                productId: product._id,
+                sku: id ?? product.variants[0]?.sku ?? '',
+                title: product.title,
+                quantity,
+                price: product.price,
+                currency: product.currency
+            })
+            navigate(nextPage)
+        } catch (err) {
+            setError(errorMessage(err, 'Could not add the product to your cart.'))
+        }
     }
 
     return (
@@ -78,7 +87,7 @@ const Product = () => {
                                 <Typography>{product.description}</Typography>
                             </Grid>
                             <Grid item sx={{ p: 1 }}>
-                                <Typography variant="h6">$ {product.price}</Typography>
+                                <Typography variant="h6">$ {product.price.toFixed(2)}</Typography>
                             </Grid>
                             <Grid item sx={{ p: 1 }}>
                                 Rating&nbsp;&nbsp;<Chip icon={<StarIcon />} label={product.rating} />
@@ -100,13 +109,15 @@ const Product = () => {
                                     <AddCircleIcon />
                                 </IconButton>
                             </Grid>
+                            {soldOut && <Grid item sx={{ p: 1 }}><Alert severity="warning">Out of stock</Alert></Grid>}
+                            {error && <Grid item sx={{ p: 1 }}><Alert severity="error">{error}</Alert></Grid>}
                             <Grid item sx={{ p: 1 }}>
                                 <Grid container direction="row">
                                     <Grid item sx={{ p: 1 }}>
-                                        <Button variant="outlined" startIcon={<PaidIcon />} onClick={handleAddToCart}>Buy Now</Button>
+                                        <Button variant="outlined" startIcon={<PaidIcon />} disabled={soldOut} onClick={() => handleAddToCart('/checkout')}>Buy Now</Button>
                                     </Grid>
                                     <Grid item sx={{ p: 1 }}>
-                                        <Button variant="contained" startIcon={<ShoppingCartIcon />} onClick={handleAddToCart}>Add to Cart</Button>
+                                        <Button variant="contained" startIcon={<ShoppingCartIcon />} disabled={soldOut} onClick={() => handleAddToCart('/cart')}>Add to Cart</Button>
                                     </Grid>
                                 </Grid>
                             </Grid>

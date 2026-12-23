@@ -19,7 +19,9 @@ import Brightness4Icon from '@mui/icons-material/Brightness4';
 import Brightness7Icon from '@mui/icons-material/Brightness7';
 import { useNavigate, useLocation } from "react-router-dom";
 import Link from '@mui/material/Link';
-import { getCart } from "../../api/cart";
+import { CART_CHANGED, getCart } from "../../api/cart";
+import { logout } from "../../api/auth";
+import useSession from "../layout/useSession";
 
 const Search = styled('div')(({ theme }) => ({
   position: 'relative',
@@ -67,13 +69,25 @@ export default function PrimarySearchAppBar() {
   const location = useLocation();
   const [cartCount, setCartCount] = React.useState(0);
 
-  // refresh the cart badge whenever the page changes
-  React.useEffect(() => {
-    getCart().then((cart) =>
-      setCartCount((cart?.items ?? []).reduce((count, item) => count + item.quantity, 0))
-    );
-  }, [location]);
+  const session = useSession();
 
+  // refresh the cart badge when the page, the user or the cart changes
+  React.useEffect(() => {
+    const refresh = () => {
+      getCart()
+        .then((cart) => setCartCount(cart.items.reduce((count, item) => count + item.quantity, 0)))
+        .catch((err) => console.error('Could not load cart', err));
+    };
+    refresh();
+    window.addEventListener(CART_CHANGED, refresh);
+    return () => window.removeEventListener(CART_CHANGED, refresh);
+  }, [location.pathname, session?.user.id]);
+
+  const handleSearch = (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const q = String(new FormData(event.currentTarget).get('q') ?? '').trim();
+    navigate(q ? '/search?q=' + encodeURIComponent(q) : '/search');
+  };
 
   const [anchorEl, setAnchorEl] = React.useState<null | HTMLElement>(null);
   const [mobileMoreAnchorEl, setMobileMoreAnchorEl] =
@@ -93,6 +107,11 @@ export default function PrimarySearchAppBar() {
   const handleMenuClose = () => {
     setAnchorEl(null);
     handleMobileMenuClose();
+  };
+
+  const goTo = (path: string) => {
+    handleMenuClose();
+    navigate(path);
   };
 
   const handleMobileMenuOpen = (event: any) => {
@@ -116,8 +135,16 @@ export default function PrimarySearchAppBar() {
       open={isMenuOpen}
       onClose={handleMenuClose}
     >
-      <MenuItem onClick={handleMenuClose}>Profile</MenuItem>
-      <MenuItem onClick={handleMenuClose}>My account</MenuItem>
+      {session
+        ? [
+          <MenuItem key="name" disabled>{session.user.name}</MenuItem>,
+          <MenuItem key="orders" onClick={() => goTo('/orders')}>My orders</MenuItem>,
+          <MenuItem key="logout" onClick={() => { logout(); goTo('/'); }}>Sign out</MenuItem>,
+        ]
+        : [
+          <MenuItem key="login" onClick={() => goTo('/login')}>Sign in</MenuItem>,
+          <MenuItem key="register" onClick={() => goTo('/register')}>Create account</MenuItem>,
+        ]}
     </Menu>
   );
 
@@ -204,15 +231,18 @@ export default function PrimarySearchAppBar() {
           </Link>
           <Box sx={{ flexGrow: 1 }} />
           <Box sx={{ width: '45%' }}>
-            <Search>
-              <SearchIconWrapper>
-                <SearchIcon />
-              </SearchIconWrapper>
-              <StyledInputBase
-                placeholder="Search for products ..."
-                inputProps={{ 'aria-label': 'search' }}
-              />
-            </Search>
+            <form role="search" onSubmit={handleSearch}>
+              <Search>
+                <SearchIconWrapper>
+                  <SearchIcon />
+                </SearchIconWrapper>
+                <StyledInputBase
+                  name="q"
+                  placeholder="Search for products ..."
+                  inputProps={{ 'aria-label': 'search' }}
+                />
+              </Search>
+            </form>
           </Box>
           <Box sx={{ flexGrow: 1 }} />
           {renderThemeToggle}
