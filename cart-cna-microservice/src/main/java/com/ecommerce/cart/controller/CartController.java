@@ -4,8 +4,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
 import org.springframework.data.redis.core.ReactiveValueOperations;
 import org.springframework.http.HttpStatus;
@@ -21,8 +19,6 @@ import reactor.core.publisher.Mono;
 @CrossOrigin
 @RestController
 public class CartController {
-
-    private static final Logger LOG = LoggerFactory.getLogger(CartController.class);
 
     private final ReactiveRedisTemplate<String, Cart> redisTemplate;
 
@@ -67,14 +63,12 @@ public class CartController {
         }
         cart.setItems(items);
         cart.setTotal(total);
-        LOG.info("Saving cart for customer {}", cart.getCustomerId());
         return cartOps.set(cart.getCustomerId(), cart).thenReturn(cart);
     }
 
     @DeleteMapping("/cart/{customerId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public Mono<Void> delete(@PathVariable String customerId) {
-        LOG.info("Deleting cart for customer {}", customerId);
         return cartOps.delete(customerId).then();
     }
 }

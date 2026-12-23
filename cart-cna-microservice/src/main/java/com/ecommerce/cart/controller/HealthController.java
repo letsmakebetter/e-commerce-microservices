@@ -56,7 +56,7 @@ public class HealthController {
     private Map<String, Object> body(String status, Map<String, String> dependencies) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", status);
-        body.put("service", "cart");
+        body.put("service", "cart-service");
         body.put("version", VERSION);
         body.put("uptimeSeconds", Duration.between(startedAt, Instant.now()).getSeconds());
         if (dependencies != null) {

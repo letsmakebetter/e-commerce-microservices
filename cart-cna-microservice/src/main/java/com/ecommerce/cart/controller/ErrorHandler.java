@@ -1,5 +1,7 @@
 package com.ecommerce.cart.controller;
 
+import static net.logstash.logback.argument.StructuredArguments.kv;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -33,13 +35,13 @@ public class ErrorHandler {
 
     @ExceptionHandler(DataAccessResourceFailureException.class)
     public ResponseEntity<Map<String, Object>> handleStoreDown(DataAccessResourceFailureException ex, ServerWebExchange exchange) {
-        LOG.error("Redis is not reachable [requestId={}]", requestId(exchange), ex);
+        LOG.error("Redis is not reachable", kv("requestId", requestId(exchange)), ex);
         return error(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", "The cart store is not available.", exchange);
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleOther(Exception ex, ServerWebExchange exchange) {
-        LOG.error("Unexpected error [requestId={}]", requestId(exchange), ex);
+        LOG.error("Unexpected error", kv("requestId", requestId(exchange)), ex);
         return error(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR", "Something went wrong.", exchange);
     }
 

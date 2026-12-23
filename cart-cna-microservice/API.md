@@ -12,7 +12,7 @@ Status: draft for team review (Group 4).
 
 | Field | Type | Notes |
 | --- | --- | --- |
-| `customerId` | string | Required. Customer id / e-mail from the User Profile service. |
+| `customerId` | string | Required. The store uses `user-<id>` for an account and `guest-<random>` for a guest. |
 | `items` | CartItem[] | Items in the cart. |
 | `total` | number | Calculated by the service. A value sent by the client is ignored. |
 | `currency` | string | For example `USD`. |
@@ -37,7 +37,7 @@ Status: draft for team review (Group 4).
 ```json
 {
   "status": "ok",
-  "service": "cart",
+  "service": "cart-service",
   "version": "1.0.0",
   "uptimeSeconds": 120,
   "dependencies": { "redis": "up" },
@@ -84,7 +84,11 @@ Deletes the cart of the customer (for example after checkout). Returns `204 No C
 
 ### `GET /cart`
 
-Lists all carts. Intended for testing only.
+Lists all carts. Intended for testing only; the API Gateway does not let it through.
+
+### `GET /actuator/prometheus`
+
+Prometheus metrics: `http_requests_total` and `http_request_duration_seconds` by route template.
 
 ## Errors
 

@@ -19,6 +19,8 @@ Cart service of the Group 4 e-commerce project. Built with Java 17, Spring Boot 
 | `SPRING_REDIS_HOST` | `localhost` |
 | `SPRING_REDIS_PORT` | `6379` |
 | `SPRING_REDIS_PASSWORD` | empty |
+| `CONSUL_URL` | empty (service discovery off) |
+| `SERVICE_ADDRESS` / `SERVICE_PORT` | `localhost` / `PORT` (address registered in Consul) |
 
 ## Run locally
 
@@ -37,12 +39,20 @@ Check that the service is up: `curl http://localhost:8080/health`
 | POST | `/cart` | Create or replace a cart |
 | DELETE | `/cart/{customerId}` | Clear the cart of a customer |
 | GET | `/cart` | List all carts (testing only) |
+| GET | `/actuator/prometheus` | Prometheus metrics |
 
 Details and JSON examples: [API.md](API.md)
 
+## Shared platform pieces
+
+- **Logs:** one JSON line per request on stdout in the team format, with `requestId`.
+- **Metrics:** the same metric names as the other services, so the shared Grafana panels show the cart too.
+- **Consul:** registers as `cart-service` with a `/ready` check and the `metrics` tag; retries while Consul is down.
+
 ## Tests
 
-The tests in `src/test` store carts in Redis, so start Redis first.
+`CartApiTest` and `ConsulRegistrationTest` need no other service. `CartRedisOperationsTest` stores carts in Redis,
+so start Redis first.
 
 ```bash
 ./gradlew test        # Windows: gradlew.bat test
