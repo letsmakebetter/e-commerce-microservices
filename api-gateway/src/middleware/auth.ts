@@ -12,9 +12,10 @@ const WRITE_METHODS = ['POST', 'PUT', 'PATCH', 'DELETE']
 
 export const protectedRoutes = (config: GatewayConfig): ProtectedRoute[] => [
     // Catalog maintenance and re-indexing are not for anonymous users.
-    { methods: WRITE_METHODS, pattern: /^\/api\/v1\/products(\/|$)/ },
-    { methods: '*', pattern: /^\/api\/v1\/index(\/|$)/ },
-    ...(config.cartRequiresAuth ? [{ methods: '*' as const, pattern: /^\/api\/v1\/cart(\/|$)/ }] : []),
+    { methods: WRITE_METHODS, pattern: /^\/api\/v1\/products(\/|$)/i },
+    { methods: '*', pattern: /^\/api\/v1\/index(\/|$)/i },
+    { methods: '*', pattern: /^\/api\/v1\/orders(\/|$)/i },
+    ...(config.cartRequiresAuth ? [{ methods: '*' as const, pattern: /^\/api\/v1\/cart(\/|$)/i }] : []),
 ]
 
 /** Returns the user id of a valid access token issued by the User Profile service. */

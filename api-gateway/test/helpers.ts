@@ -65,11 +65,14 @@ export const startSilentService = (): Promise<FakeService> =>
 export const testConfig = (overrides: Partial<GatewayConfig> = {}): GatewayConfig => ({
     port: 0,
     corsOrigins: ['http://localhost:3000'],
-    services: { users: 'http://127.0.0.1:1', products: 'http://127.0.0.1:1', cart: 'http://127.0.0.1:1' },
+    services: { users: 'http://127.0.0.1:1', products: 'http://127.0.0.1:1', cart: 'http://127.0.0.1:1', orders: 'http://127.0.0.1:1' },
     proxyTimeoutMs: 2000,
     jwtSecret: SECRET,
     cartRequiresAuth: false,
     rateLimitPerMinute: 1000,
+    consulUrl: '',
+    serviceAddress: 'localhost',
+    servicePort: 4000,
     ...overrides,
 })
 

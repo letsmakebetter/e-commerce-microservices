@@ -1,58 +1,28 @@
 import { Router } from 'express'
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { Socket } from 'net'
-import { createProxyMiddleware } from 'http-proxy-middleware'
-import { GatewayConfig, ServiceTargets } from '../config'
+import { createProxyMiddleware, fixRequestBody } from 'http-proxy-middleware'
+import { GatewayConfig } from '../config'
+import { ServiceLocator } from '../discovery/locator'
 import { errorBody } from '../errors'
-
-interface ServiceRoute {
-    service: keyof ServiceTargets
-    prefixes: string[]
-    pathRewrite?: Record<string, string>
-}
-
-/** Which path prefix goes to which service. */
-export const serviceRoutes: ServiceRoute[] = [
-    {
-        service: 'users',
-        prefixes: ['/api/v1/auth', '/api/v1/users'],
-        pathRewrite: { '^/api/v1/auth': '/auth', '^/api/v1/users': '/users' },
-    },
-    {
-        service: 'products',
-        prefixes: [
-            '/api/v1/products',
-            '/api/v1/categories',
-            '/api/v1/departments',
-            '/api/v1/brands',
-            '/api/v1/deals',
-            '/api/v1/search',
-            '/api/v1/index',
-        ],
-    },
-    {
-        service: 'cart',
-        prefixes: ['/api/v1/cart'],
-        pathRewrite: { '^/api/v1/cart': '/cart' },
-    },
-]
-
-const matches = (prefixes: string[]) => (path: string) =>
-    prefixes.some((prefix) => path === prefix || path.startsWith(prefix + '/') || path.startsWith(prefix + '?'))
+import { matches, serviceRoutes } from './table'
 
 const UNREACHABLE = ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH']
 
-export const proxyRoutes = (config: GatewayConfig) => {
+export const proxyRoutes = (config: GatewayConfig, locate: ServiceLocator) => {
     const router = Router()
     for (const route of serviceRoutes) {
         router.use(
             createProxyMiddleware<IncomingMessage, ServerResponse>({
                 target: config.services[route.service],
+                router: () => locate(route.service),
                 changeOrigin: true,
                 pathFilter: matches(route.prefixes),
                 pathRewrite: route.pathRewrite,
                 proxyTimeout: config.proxyTimeoutMs,
                 on: {
+                    // Sends a body the gateway has already parsed (see middleware/ownership.ts).
+                    proxyReq: fixRequestBody,
                     proxyRes: (proxyRes) => {
                         // The gateway is the only place that answers CORS.
                         for (const header of Object.keys(proxyRes.headers)) {

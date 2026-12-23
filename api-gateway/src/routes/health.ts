@@ -1,5 +1,6 @@
 import { Router } from 'express'
-import { GatewayConfig, ServiceTargets } from '../config'
+import { GatewayConfig, ServiceName } from '../config'
+import { ServiceLocator } from '../discovery/locator'
 
 const startedAt = Date.now()
 const VERSION = '1.0.0'
@@ -21,7 +22,7 @@ const checkService = async (baseUrl: string): Promise<'up' | 'down'> => {
     }
 }
 
-export const healthRouter = (config: GatewayConfig) => {
+export const healthRouter = (config: GatewayConfig, locate: ServiceLocator) => {
     const router = Router()
 
     router.get(['/health', '/ready'], (_req, res) => {
@@ -30,8 +31,8 @@ export const healthRouter = (config: GatewayConfig) => {
 
     // Health of every service behind the gateway, in the shared health format.
     router.get('/health/services', async (_req, res) => {
-        const names = Object.keys(config.services) as (keyof ServiceTargets)[]
-        const results = await Promise.all(names.map((name) => checkService(config.services[name])))
+        const names = Object.keys(config.services) as ServiceName[]
+        const results = await Promise.all(names.map(async (name) => checkService(await locate(name))))
         const dependencies = Object.fromEntries(names.map((name, i) => [name, results[i]]))
         const allUp = results.every((result) => result === 'up')
         res.status(allUp ? 200 : 503).json({ ...ownHealth(), status: allUp ? 'ok' : 'degraded', dependencies })

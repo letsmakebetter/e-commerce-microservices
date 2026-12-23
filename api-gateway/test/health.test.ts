@@ -20,17 +20,17 @@ test('the gateway reports its own health', async () => {
 })
 
 test('service health is degraded when one service is down', async () => {
-    const config = testConfig({ services: { users: users.url, products: products.url, cart: await unusedUrl() } })
+    const config = testConfig({ services: { users: users.url, products: products.url, cart: await unusedUrl(), orders: users.url } })
     const res = await request(createApp(config)).get('/health/services')
     expect(res.status).toBe(503)
     expect(res.body).toMatchObject({
         status: 'degraded',
-        dependencies: { users: 'up', products: 'up', cart: 'down' },
+        dependencies: { users: 'up', products: 'up', cart: 'down', orders: 'up' },
     })
 })
 
 test('service health is ok when every service is up', async () => {
-    const config = testConfig({ services: { users: users.url, products: products.url, cart: users.url } })
+    const config = testConfig({ services: { users: users.url, products: products.url, cart: users.url, orders: users.url } })
     const res = await request(createApp(config)).get('/health/services')
     expect(res.status).toBe(200)
     expect(res.body.status).toBe('ok')

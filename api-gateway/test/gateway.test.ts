@@ -5,21 +5,23 @@ import { accessToken, FakeService, startFakeService, startSilentService, testCon
 let users: FakeService
 let products: FakeService
 let cart: FakeService
+let orders: FakeService
 
 beforeAll(async () => {
-    ;[users, products, cart] = await Promise.all([
+    ;[users, products, cart, orders] = await Promise.all([
         startFakeService('users'),
         startFakeService('products'),
         startFakeService('cart'),
+        startFakeService('orders'),
     ])
 })
 
 afterAll(async () => {
-    await Promise.all([users.close(), products.close(), cart.close()])
+    await Promise.all([users.close(), products.close(), cart.close(), orders.close()])
 })
 
 const app = (overrides = {}) =>
-    createApp(testConfig({ services: { users: users.url, products: products.url, cart: cart.url }, ...overrides }))
+    createApp(testConfig({ services: { users: users.url, products: products.url, cart: cart.url, orders: orders.url }, ...overrides }))
 
 describe('routing', () => {
     test('product catalog paths go to the product service unchanged', async () => {
@@ -117,7 +119,7 @@ describe('authentication', () => {
 
 describe('errors and cross-cutting concerns', () => {
     test('a service that is down answers 503', async () => {
-        const res = await request(app({ services: { users: users.url, products: products.url, cart: await unusedUrl() } }))
+        const res = await request(app({ services: { users: users.url, products: products.url, cart: await unusedUrl(), orders: orders.url } }))
             .get('/api/v1/cart/1')
         expect(res.status).toBe(503)
         expect(res.body.error.code).toBe('SERVICE_UNAVAILABLE')
@@ -127,7 +129,7 @@ describe('errors and cross-cutting concerns', () => {
     test('a service that does not answer in time gives 502', async () => {
         const silent = await startSilentService()
         try {
-            const res = await request(app({ proxyTimeoutMs: 300, services: { users: users.url, products: products.url, cart: silent.url } }))
+            const res = await request(app({ proxyTimeoutMs: 300, services: { users: users.url, products: products.url, cart: silent.url, orders: orders.url } }))
                 .get('/api/v1/cart/1')
             expect(res.status).toBe(502)
             expect(res.body.error.code).toBe('BAD_GATEWAY')
