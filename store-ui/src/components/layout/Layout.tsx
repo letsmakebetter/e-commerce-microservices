@@ -2,6 +2,7 @@ import React from "react"
 import Header from "./Header/Header"
 import Footer from "./Footer/Footer"
 import Box from '@mui/material/Box';
+import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import ThemeContext from "./ThemeContext";
 import GlobalContext from "./GlobalContext";
@@ -40,6 +41,7 @@ const Layout = (props: any) => {
         <ThemeContext.Provider value={colorMode}>
             <GlobalContext.Provider value={value}>
                 <ThemeProvider theme={theme}>
+                    <CssBaseline />
                     <Header />
                     <Box
                         sx={{
