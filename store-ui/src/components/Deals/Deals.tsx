@@ -37,13 +37,13 @@ const Deals = () => {
                                 </CardContent>
                                 <CardActions>
                                     <Grid container>
-                                        <Grid item xs={8} sx={{ p: 1, display: 'flex', justifyContent: 'flex-start', alignItems: 'baseline' }}>
+                                        <Grid item xs={9} sx={{ whiteSpace: 'nowrap', display: 'flex', justifyContent: 'flex-start', alignItems: 'baseline' }}>
                                             <Typography variant="h6">$ {deal.dealPrice.toFixed(2)}</Typography>
                                             <Typography variant="body2" color="text.secondary" sx={{ ml: 1, textDecoration: 'line-through' }}>
                                                 $ {deal.originalPrice.toFixed(2)}
                                             </Typography>
                                         </Grid>
-                                        <Grid item xs={4} sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
+                                        <Grid item xs={3} sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
                                             <Chip color="error" size="small" label={`-${deal.discountPercentage}%`} />
                                         </Grid>
                                     </Grid>
