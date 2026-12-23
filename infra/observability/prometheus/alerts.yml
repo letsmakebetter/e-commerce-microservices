@@ -1,0 +1,48 @@
+# Alert rules. They show on http://localhost:9092/alerts. No notifications are
+# sent (there is no Alertmanager in this local set-up).
+
+groups:
+  - name: platform
+    rules:
+      - alert: ServiceDown
+        expr: probe_success{job="health"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} does not answer its health check"
+          description: "{{ $labels.target }} has failed for more than 1 minute."
+
+      - alert: HighErrorRate
+        expr: |
+          sum by (service) (rate(http_requests_total{status=~"5.."}[5m]))
+            / sum by (service) (rate(http_requests_total[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 5% of {{ $labels.service }} requests fail"
+
+      - alert: SlowRequests
+        expr: |
+          histogram_quantile(0.95,
+            sum by (service, le) (rate(http_request_duration_seconds_bucket[5m]))) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }}: 95% of requests take more than 1 s"
+
+      - alert: EventsNotSent
+        expr: sum by (type) (increase(product_events_total{result!="sent"}[5m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Product events are not reaching RabbitMQ ({{ $labels.type }})"
+
+      - alert: DeadLetters
+        expr: sum by (queue) (rabbitmq_queue_messages{queue=~".+\\.dead"}) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Messages failed twice and wait in {{ $labels.queue }}"

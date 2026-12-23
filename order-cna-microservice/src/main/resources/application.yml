@@ -1,0 +1,50 @@
+server:
+  port: ${PORT:8082}
+
+spring:
+  application:
+    name: order-service
+  datasource:
+    url: ${DATABASE_URL:jdbc:mysql://localhost:3306/orders}
+    username: ${DATABASE_USER:orders}
+    password: ${DATABASE_PASSWORD:orders}
+  jpa:
+    hibernate:
+      # Creates and updates the two tables on start-up. Fine for the course
+      # project; a real service would use migrations (Flyway).
+      ddl-auto: update
+    open-in-view: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:guest}
+    password: ${RABBITMQ_PASSWORD:guest}
+    # Fail fast instead of holding a request for a minute when RabbitMQ is down.
+    connection-timeout: 2s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  health:
+    rabbit:
+      enabled: false
+
+springdoc:
+  swagger-ui:
+    path: /docs
+
+order:
+  version: 1.0.0
+  product-service-url: ${PRODUCT_SERVICE_URL:http://localhost:8000}
+  events-enabled: ${EVENTS_ENABLED:true}
+  events-exchange: ${EVENTS_EXCHANGE:ecommerce.events}
+  # Empty: payments are simulated (no Stripe account needed).
+  stripe-secret-key: ${STRIPE_SECRET_KEY:}
+  stripe-url: ${STRIPE_URL:https://api.stripe.com}
+  # Empty: does not register in Consul and uses product-service-url directly.
+  consul-url: ${CONSUL_URL:}
+  service-address: ${SERVICE_ADDRESS:localhost}
+  service-port: ${SERVICE_PORT:8082}
+  cors-origins: ${CORS_ORIGINS:http://localhost:3000}

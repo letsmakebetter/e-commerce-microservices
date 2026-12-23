@@ -1,0 +1,57 @@
+# Order Service with its MySQL database, to run next to the Product Service:
+#
+#   docker compose -f infra/docker/docker-compose.products.yml up --build -d
+#   docker compose -f infra/docker/docker-compose.orders.yml up --build -d
+#
+#   Swagger UI   http://localhost:8082/docs
+#
+# It uses the Product Service, RabbitMQ and Consul from docker-compose.products.yml
+# (same Docker network, "ecommerce"). Payments are simulated unless
+# STRIPE_SECRET_KEY is set to a Stripe test key (sk_test_...).
+
+name: ecommerce-orders
+
+services:
+  order-db:
+    image: mysql:8.4
+    container_name: ecommerce-order-db
+    environment:
+      MYSQL_DATABASE: orders
+      MYSQL_USER: orders
+      MYSQL_PASSWORD: orders
+      MYSQL_ROOT_PASSWORD: root
+    volumes:
+      - order-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -proot --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+      start_period: 30s
+
+  order:
+    build: ../../order-cna-microservice
+    container_name: ecommerce-order
+    environment:
+      DATABASE_URL: jdbc:mysql://order-db:3306/orders
+      DATABASE_USER: orders
+      DATABASE_PASSWORD: orders
+      PRODUCT_SERVICE_URL: http://products:8000
+      RABBITMQ_HOST: rabbitmq
+      CONSUL_URL: http://consul:8500
+      SERVICE_ADDRESS: order
+      SERVICE_PORT: "8082"
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      CORS_ORIGINS: http://localhost:3000,http://localhost:8081
+    ports:
+      - "8082:8082"
+    depends_on:
+      order-db:
+        condition: service_healthy
+
+volumes:
+  order-db-data:
+
+networks:
+  default:
+    name: ecommerce

@@ -1,0 +1,75 @@
+# Written from api-gateway/README.md and api-gateway/src (Alim Ozgur Ozturk)
+# so the gateway shows up in the shared API docs page. If the gateway's
+# routes change, update this file too.
+openapi: 3.0.3
+info:
+  title: API Gateway
+  version: 1.0.0
+  description: |
+    Single entry point of the platform. TypeScript, Express. Owner: Alim Ozgur Ozturk.
+
+    The gateway adds a request id (`X-Request-Id`), checks JWTs, limits the
+    request rate per client IP and forwards each path to its service:
+
+    | Path prefix | Service | Path at the service |
+    | --- | --- | --- |
+    | `/api/v1/auth`, `/api/v1/users` | User Service | `/auth`, `/users` |
+    | `/api/v1/products`, `/categories`, `/departments`, `/brands`, `/deals`, `/search`, `/index` | Product Service | unchanged |
+    | `/api/v1/cart` | Cart Service | `/cart` |
+
+    The forwarded endpoints are described in each service's own spec (pick it
+    at the top of this page).
+servers:
+  - url: http://localhost:4000
+tags:
+  - name: System
+paths:
+  /health:
+    get:
+      tags: [System]
+      summary: The gateway is running
+      responses:
+        "200":
+          description: Running
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /ready:
+    get:
+      tags: [System]
+      summary: Same as /health
+      responses:
+        "200":
+          description: Running
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /health/services:
+    get:
+      tags: [System]
+      summary: Health of every service behind the gateway
+      responses:
+        "200":
+          description: All services answer
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+        "503":
+          description: At least one service is down (status is degraded)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+components:
+  schemas:
+    Health:
+      type: object
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        service: { type: string, example: api-gateway }
+        version: { type: string, example: 1.0.0 }
+        uptimeSeconds: { type: integer }
+        timestamp: { type: string, format: date-time }
+        dependencies:
+          type: object
+          additionalProperties: { type: string, enum: [up, down] }
+          example: { users: up, products: up, cart: down }

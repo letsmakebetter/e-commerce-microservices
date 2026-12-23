@@ -1,0 +1,98 @@
+# Continuous integration for the Product Service.
+#
+# GitHub only reads workflows from .github/workflows/. The repository also has
+# a top-level workflows/ folder from the initial layout; it is not used.
+
+name: Product Service
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - "products-cna-microservice/**"
+      - ".github/workflows/products-service.yml"
+  pull_request:
+    paths:
+      - "products-cna-microservice/**"
+      - ".github/workflows/products-service.yml"
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: products-cna-microservice
+
+jobs:
+  test:
+    name: Tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12"]
+
+    services:
+      # The API tests run against a real PostgreSQL, because the catalog
+      # queries use JSONB columns and ILIKE escaping that SQLite would not
+      # reproduce faithfully.
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: products_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d products_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: products-cna-microservice/requirements-dev.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run the test suite
+        env:
+          TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/products_test
+        run: pytest -q
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t products-cna-microservice:ci .
+
+      - name: Start it and check /ready
+        # No database is attached here, so /ready must answer 503 rather than
+        # the container crashing: that is the behaviour the compose file and
+        # the Docker health check rely on.
+        run: |
+          docker run -d --name products-ci -p 8000:8000 \
+            -e DATABASE_URL=postgresql+asyncpg://nobody@127.0.0.1:5432/nothing \
+            products-cna-microservice:ci
+          for attempt in $(seq 1 20); do
+            status=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/ready || true)
+            if [ "$status" = "503" ] || [ "$status" = "200" ]; then
+              echo "Service answered /ready with HTTP $status"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "The service never answered /ready"
+          docker logs products-ci
+          exit 1
