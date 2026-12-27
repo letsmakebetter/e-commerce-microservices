@@ -47,7 +47,7 @@ afterAll(() => {
     delete process.env.REACT_APP_USE_MOCKS;
 });
 
-const user = { id: 7, name: 'Ada', email: 'ada@example.com', mobile: '+905550000000' };
+const user = { id: '7', name: 'Ada', email: 'ada@example.com', mobile: '+905550000000' };
 const item = (sku: string, quantity: number) => ({ productId: 'p', sku, title: sku, quantity, price: 10, currency: 'USD' });
 
 test('signing in stores the session and moves the guest cart into the account', async () => {
@@ -109,11 +109,27 @@ test('search results, which only carry skus, can be opened', async () => {
     expect(calls[1].url).toBe('/api/v1/products');
 });
 
+test('the deal price of a product is read when there is one', async () => {
+    const product = { _id: '1', title: 'Pumps', price: '145.99', rating: '4.5', variants: [{ sku: 'sku2441' }] };
+    handler = () => ({ data: { data: { ...product, dealPrice: '109.49' } } });
+    expect(await api.products.default('sku2441')).toMatchObject({ price: 145.99, dealPrice: 109.49 });
+    handler = () => ({ data: { data: { ...product, dealPrice: null } } });
+    expect((await api.products.default('sku2441'))?.dealPrice).toBeUndefined();
+});
+
+test('an invoice has numbers instead of strings', async () => {
+    handler = () => ({ data: { number: 'INV-2026-000001', status: 'PAID', total: '20.00', items: [{ sku: 'a', unitPrice: '10.00', lineTotal: '20.00', quantity: 2 }] } });
+    const invoice = await api.orders.getInvoice('o-1');
+    expect(calls[0].url).toBe('/api/v1/orders/o-1/invoice');
+    expect(invoice).toMatchObject({ number: 'INV-2026-000001', total: 20, items: [{ unitPrice: 10, lineTotal: 20 }] });
+});
+
 test('error messages of every service are readable', () => {
     const error = (data: unknown) => ({ isAxiosError: true, response: { status: 400, data } });
     expect(axios.isAxiosError(error({}))).toBe(true);
     expect(api.errors.errorMessage(error({ error: { code: 'CONFLICT', message: 'Out of stock' } }))).toBe('Out of stock');
-    expect(api.errors.errorMessage(error({ detail: 'Incorrect email or password.' }))).toBe('Incorrect email or password.');
-    expect(api.errors.errorMessage(error({ detail: [{ loc: ['body', 'email'], msg: 'not valid' }] }))).toBe('email: not valid');
+    const details = [{ field: 'email', message: 'Invalid email' }];
+    expect(api.errors.errorMessage(error({ error: { code: 'VALIDATION_ERROR', message: 'Request validation failed', details } }))).toBe('email: Invalid email');
+    expect(api.errors.errorMessage(error({ error: { message: 'Card declined', details: { orderId: 'o-1' } } }))).toBe('Card declined');
     expect(api.errors.errorMessage(error('<html>'), 'Fallback')).toBe('Fallback');
 });

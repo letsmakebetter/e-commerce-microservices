@@ -11,3 +11,11 @@ code {
   font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
     monospace;
 }
+
+/* Only the invoice itself is printed. */
+@media print {
+  header,
+  footer {
+    display: none !important;
+  }
+}

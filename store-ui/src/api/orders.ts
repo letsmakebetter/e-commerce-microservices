@@ -1,7 +1,7 @@
 import axiosClient, { apiUrl, useMocks } from './config'
 import { randomId } from './session'
 import { Cart } from '../types/cart'
-import { Order } from '../types/order'
+import { Invoice, Order } from '../types/order'
 
 const ordersUrl = apiUrl + 'api/v1/orders'
 
@@ -11,7 +11,7 @@ const PLACE_TIMEOUT_MS = 15000
 // In-memory orders used in mock mode, newest first.
 let mockOrders: Order[] = []
 
-const toOrder = (raw: any): Order => ({
+const withNumbers = (raw: any) => ({
     ...raw,
     total: Number(raw.total),
     items: (raw.items ?? []).map((item: any) => ({
@@ -20,6 +20,8 @@ const toOrder = (raw: any): Order => ({
         lineTotal: Number(item.lineTotal),
     })),
 })
+
+const toOrder = (raw: any): Order => withNumbers(raw)
 
 const mockOrder = (cart: Cart, paymentMethod: string): Order => {
     const paid = paymentMethod !== 'pm_card_chargeDeclined'
@@ -79,4 +81,28 @@ export const cancelOrder = async (id: string): Promise<Order> => {
     }
     const response = await axiosClient.post(`${ordersUrl}/${encodeURIComponent(id)}/cancel`, {}, { timeout: PLACE_TIMEOUT_MS })
     return toOrder(response.data)
+}
+
+const mockInvoice = (id: string): Invoice => {
+    const order = mockOrders.find((candidate) => candidate.id === id)
+    if (!order || order.failureReason) {
+        throw new Error('This order has no invoice.')
+    }
+    return {
+        number: 'INV-DEMO-000001',
+        issuedAt: order.createdAt,
+        orderId: order.id,
+        status: order.status === 'CANCELLED' ? 'REFUNDED' : 'PAID',
+        items: order.items,
+        total: order.total,
+        currency: order.currency,
+    }
+}
+
+export const getInvoice = async (orderId: string): Promise<Invoice> => {
+    if (useMocks) {
+        return mockInvoice(orderId)
+    }
+    const response = await axiosClient.get(`${ordersUrl}/${encodeURIComponent(orderId)}/invoice`)
+    return withNumbers(response.data)
 }

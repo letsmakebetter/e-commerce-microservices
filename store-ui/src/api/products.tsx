@@ -28,6 +28,7 @@ const toProduct = (raw: any): Product => ({
     ...raw,
     _id: String(raw._id),
     price: toNumber(raw.price),
+    dealPrice: raw.dealPrice == null ? undefined : toNumber(raw.dealPrice),
     rating: toNumber(raw.rating),
     thumbnail: assetPath(raw.thumbnail),
     // Search results only carry the skus.

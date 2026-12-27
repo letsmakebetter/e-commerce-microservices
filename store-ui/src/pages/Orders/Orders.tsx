@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -18,8 +18,13 @@ const STATUS: Record<OrderStatus, { label: string; color: 'success' | 'warning' 
     CANCELLED: { label: 'Cancelled', color: 'default' },
 };
 
+/** A refunded order keeps its invoice; an order whose payment failed never had one. */
+const wasPaid = ({ status, failureReason }: Order) =>
+    status === 'PAID' || (status === 'CANCELLED' && !failureReason);
+
 const Orders = () => {
     const session = useSession();
+    const navigate = useNavigate();
     const [orders, setOrders] = useState<Order[] | undefined>();
     const [error, setError] = useState<string | null>(null);
     const [cancelling, setCancelling] = useState<string | null>(null);
@@ -68,11 +73,16 @@ const Orders = () => {
                     ))}
                     <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mt: 1 }}>
                         <Typography variant="h6">$ {order.total.toFixed(2)}</Typography>
-                        {order.status === 'PAID' && (
-                            <Button color="error" disabled={cancelling === order.id} onClick={() => cancel(order.id)}>
-                                Cancel and refund
-                            </Button>
-                        )}
+                        <Box>
+                            {wasPaid(order) && (
+                                <Button onClick={() => navigate(`/orders/${order.id}/invoice`)}>Invoice</Button>
+                            )}
+                            {order.status === 'PAID' && (
+                                <Button color="error" disabled={cancelling === order.id} onClick={() => cancel(order.id)}>
+                                    Cancel and refund
+                                </Button>
+                            )}
+                        </Box>
                     </Box>
                 </Paper>
             ))}

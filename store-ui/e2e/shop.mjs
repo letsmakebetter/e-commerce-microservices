@@ -1,5 +1,6 @@
 // Shops in a real browser against the running platform (docker compose up):
-// search, product, cart, new account, declined card, payment, order list, cancel.
+// search, deal price, product, cart, new account, declined card, payment, order list,
+// invoice, notifications, cancel.
 //
 //   npm ci && npx playwright install chromium && npm test
 import { chromium } from 'playwright'
@@ -7,7 +8,8 @@ import { chromium } from 'playwright'
 const STORE_URL = process.env.STORE_URL ?? 'http://localhost:3000'
 
 const browser = await chromium.launch()
-const page = await browser.newPage()
+// The certificate of https://localhost:3443 is made by the container itself.
+const page = await browser.newPage({ ignoreHTTPSErrors: true })
 page.setDefaultTimeout(20000)
 const pageErrors = []
 page.on('pageerror', (err) => pageErrors.push(err))
@@ -22,6 +24,12 @@ try {
     await page.goto(STORE_URL)
     await step('the home page shows the deals of the Product Service', () =>
         page.getByText('Evening Platform Pumps').first().waitFor())
+
+    await step('a product on offer is sold for its deal price', async () => {
+        await page.goto(`${STORE_URL}/product/sku2441`)
+        await page.getByText('$ 109.49').waitFor()
+        await page.getByText('$ 145.99').waitFor()
+    })
 
     await step('the search box finds a product', async () => {
         await page.getByRole('textbox', { name: 'search' }).fill('slippers')
@@ -63,8 +71,29 @@ try {
         await page.getByText('Total: $ 59.00').waitFor()
     })
 
-    await step('the order can be seen and cancelled', async () => {
+    await step('the order has an invoice', async () => {
         await button('My orders').click()
+        await button('Invoice').click()
+        await page.getByText(/^INV-\d{4}-\d{6}$/).waitFor()
+        await page.getByText('Browser Test').waitFor()
+        await page.getByText('Total: $ 59.00').waitFor()
+    })
+
+    await step('the customer is notified about the order', async () => {
+        // The event goes through RabbitMQ, so it can arrive a moment later.
+        for (let attempt = 1; ; attempt += 1) {
+            await page.goto(`${STORE_URL}/notifications`)
+            try {
+                await page.getByText('Your order is paid. Total: 59.00 USD.').waitFor({ timeout: 3000 })
+                return
+            } catch (err) {
+                if (attempt === 5) throw err
+            }
+        }
+    })
+
+    await step('the order can be seen and cancelled', async () => {
+        await page.goto(`${STORE_URL}/orders`)
         await page.getByText('Paid', { exact: true }).waitFor()
         await button('Cancel and refund').click()
         await page.getByText('Cancelled', { exact: true }).waitFor()

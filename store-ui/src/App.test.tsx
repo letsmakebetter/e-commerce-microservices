@@ -13,8 +13,11 @@ const open = (path: string) =>
 
 beforeEach(() => localStorage.clear());
 
-test('a guest buys a product: cart, sign in, declined card, payment, order list, cancel', async () => {
+test('a guest buys a product: cart, sign in, declined card, payment, order list, invoice, cancel', async () => {
     open('/product/SHOE-RUN-42');
+    // On offer: the deal price counts, the normal price is crossed out.
+    expect(await screen.findByText('$ 59.99')).toBeInTheDocument();
+    expect(screen.getByText('$ 79.99')).toBeInTheDocument();
     userEvent.click(await screen.findByRole('button', { name: /add to cart/i }));
 
     expect(await screen.findByText('Shopping Cart')).toBeInTheDocument();
@@ -38,7 +41,13 @@ test('a guest buys a product: cart, sign in, declined card, payment, order list,
     userEvent.click(screen.getByRole('button', { name: /my orders/i }));
     expect(await screen.findByText('Paid')).toBeInTheDocument();
     expect(screen.getByText('Payment failed')).toBeInTheDocument();
-    userEvent.click(screen.getByRole('button', { name: /cancel and refund/i }));
+    // Only the paid order has an invoice.
+    userEvent.click(screen.getByRole('button', { name: 'Invoice' }));
+    expect(await screen.findByText('INV-DEMO-000001')).toBeInTheDocument();
+    expect(screen.getByText('Total: $ 59.99')).toBeInTheDocument();
+    userEvent.click(screen.getByRole('button', { name: /my orders/i }));
+
+    userEvent.click(await screen.findByRole('button', { name: /cancel and refund/i }));
     expect(await screen.findByText('Cancelled')).toBeInTheDocument();
 });
 

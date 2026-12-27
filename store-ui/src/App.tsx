@@ -5,6 +5,8 @@ import Cart from './pages/Cart/Cart'
 import Checkout from './pages/Checkout/Checkout'
 import Login from './pages/Login/Login'
 import Orders from './pages/Orders/Orders'
+import Invoice from './pages/Invoice/Invoice'
+import Notifications from './pages/Notifications/Notifications'
 import Search from './pages/Search/Search'
 import Layout from './components/layout/Layout'
 
@@ -20,6 +22,8 @@ const App = () => {
                 <Route path="/register" element={<Login key="register" createAccount />} />
                 <Route path="/checkout" element={<Checkout />} />
                 <Route path="/orders" element={<Orders />} />
+                <Route path="/orders/:id/invoice" element={<Invoice />} />
+                <Route path="/notifications" element={<Notifications />} />
             </Routes>
         </Layout>
     )

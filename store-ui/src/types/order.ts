@@ -9,6 +9,17 @@ export interface OrderItem {
     lineTotal: number
 }
 
+export interface Invoice {
+    number: string
+    issuedAt: string
+    orderId: string
+    status: 'PAID' | 'REFUNDED'
+    items: OrderItem[]
+    total: number
+    currency: string
+    paymentId?: string
+}
+
 export interface Order {
     id: string
     status: OrderStatus

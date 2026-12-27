@@ -3,7 +3,7 @@ import { mergeGuestCart } from './cart'
 import { setSession } from './session'
 import { Registration, User } from '../types/user'
 
-const mockUser: User = { id: 1, name: 'Demo Customer', email: 'demo@example.com', mobile: '+905550000000' }
+const mockUser: User = { id: 'demo', name: 'Demo Customer', email: 'demo@example.com', mobile: '+905550000000' }
 
 export const login = async (email: string, password: string): Promise<User> => {
     let token = 'mock-token'

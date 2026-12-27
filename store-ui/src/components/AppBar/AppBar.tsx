@@ -13,6 +13,7 @@ import MenuIcon from '@mui/icons-material/Menu';
 import SearchIcon from '@mui/icons-material/Search';
 import AccountCircle from '@mui/icons-material/AccountCircle';
 import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
+import NotificationsIcon from '@mui/icons-material/Notifications';
 import MoreIcon from '@mui/icons-material/MoreVert';
 import ThemeContext from "../layout/ThemeContext";
 import Brightness4Icon from '@mui/icons-material/Brightness4';
@@ -21,6 +22,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import Link from '@mui/material/Link';
 import { CART_CHANGED, getCart } from "../../api/cart";
 import { logout } from "../../api/auth";
+import { getNotifications, NOTIFICATIONS_READ } from "../../api/notifications";
 import useSession from "../layout/useSession";
 
 const Search = styled('div')(({ theme }) => ({
@@ -83,6 +85,25 @@ export default function PrimarySearchAppBar() {
     return () => window.removeEventListener(CART_CHANGED, refresh);
   }, [location.pathname, session?.user.id]);
 
+  const userId = session?.user.id;
+  const [unread, setUnread] = React.useState(0);
+
+  // refresh the notification badge when the page or the user changes, or they were read
+  React.useEffect(() => {
+    if (userId === undefined) {
+      setUnread(0);
+      return undefined;
+    }
+    const refresh = () => {
+      getNotifications()
+        .then((notifications) => setUnread(notifications.filter(({ read }) => !read).length))
+        .catch((err) => console.error('Could not load notifications', err));
+    };
+    refresh();
+    window.addEventListener(NOTIFICATIONS_READ, refresh);
+    return () => window.removeEventListener(NOTIFICATIONS_READ, refresh);
+  }, [location.pathname, userId]);
+
   const handleSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const q = String(new FormData(event.currentTarget).get('q') ?? '').trim();
@@ -139,6 +160,7 @@ export default function PrimarySearchAppBar() {
         ? [
           <MenuItem key="name" disabled>{session.user.name}</MenuItem>,
           <MenuItem key="orders" onClick={() => goTo('/orders')}>My orders</MenuItem>,
+          <MenuItem key="notifications" onClick={() => goTo('/notifications')}>Notifications</MenuItem>,
           <MenuItem key="logout" onClick={() => { logout(); goTo('/'); }}>Sign out</MenuItem>,
         ]
         : [
@@ -247,6 +269,13 @@ export default function PrimarySearchAppBar() {
           <Box sx={{ flexGrow: 1 }} />
           {renderThemeToggle}
           <Box sx={{ display: { xs: 'none', md: 'flex' } }}>
+            {session && (
+              <IconButton size="large" aria-label="notifications" onClick={() => navigate('/notifications')} color="inherit">
+                <Badge badgeContent={unread} color="error">
+                  <NotificationsIcon />
+                </Badge>
+              </IconButton>
+            )}
             <IconButton
               size="large"
               edge="end"
