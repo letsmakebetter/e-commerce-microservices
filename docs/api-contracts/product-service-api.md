@@ -27,7 +27,7 @@ The `products`, `variants` and `deals` tables in PostgreSQL, and the
 | PATCH | `/api/v1/products/{id}` | Partial update |
 | DELETE | `/api/v1/products/{id}` | `204` on success |
 | POST | `/api/v1/products/{id}/stock` | Inventory movement |
-| GET | `/api/v1/products/sku/{sku}` | Resolve a variant sku to its product |
+| GET | `/api/v1/products/sku/{sku}` | Resolve a variant sku to its product, with its `dealPrice` |
 | GET | `/api/v1/categories` `/departments` `/brands` `/deals` | Catalog lookups |
 | GET | `/api/v1/search` | Search (Elasticsearch), with facets |
 | GET | `/api/v1/search/suggest` | Type-ahead |
@@ -92,6 +92,9 @@ Things the other services depend on:
   a product with a sku another product owns answers `409`. The Order Service
   can therefore store a bare sku and resolve it with
   `GET /api/v1/products/sku/{sku}`.
+- **`dealPrice`** is only in the answer of `/products/sku/{sku}`: the price of the
+  deal on that sku as a string, or `null`. When it is set, it is the price to show
+  and to charge.
 - `brand` is a first-class field and is also mirrored into `attributes.brand`,
   which is where the original catalog data carried it.
 

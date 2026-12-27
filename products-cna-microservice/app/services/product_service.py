@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from app.core import metrics
 from app.core.errors import ApiError
 from app.db.models import Product
@@ -32,6 +34,9 @@ class ProductService:
         if product is None:
             raise ApiError.not_found(f"No product has a variant with sku '{sku}'")
         return product
+
+    async def deal_price(self, sku: str) -> Decimal | None:
+        return await self.repository.deal_price(sku)
 
     async def create(self, payload: ProductIn) -> Product:
         if payload.id and await self.repository.get(payload.id) is not None:

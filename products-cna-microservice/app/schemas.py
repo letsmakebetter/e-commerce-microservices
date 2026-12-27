@@ -130,6 +130,13 @@ class ProductOut(BaseModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
 
+class SkuOut(ProductOut):
+    """A product looked up by sku, with the deal price of that sku. This is what
+    the store shows and what the Order Service charges."""
+
+    deal_price: Decimal | None = Field(default=None, serialization_alias="dealPrice")
+
+
 class DealOut(BaseModel):
     id: str = Field(serialization_alias="_id")
     product_id: str = Field(serialization_alias="productId")

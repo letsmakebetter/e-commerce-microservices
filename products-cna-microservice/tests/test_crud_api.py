@@ -18,6 +18,13 @@ class TestLookupBySku:
 
         assert body["data"]["_id"] == "301671"
 
+    async def test_the_deal_price_belongs_to_the_sku_on_offer(self, api):
+        on_offer = (await api.get("/api/v1/products/sku/sku2441")).json()["data"]
+        other_size = (await api.get("/api/v1/products/sku/sku2442")).json()["data"]
+
+        assert (on_offer["price"], on_offer["dealPrice"]) == ("145.99", "109.49")
+        assert other_size["dealPrice"] is None
+
     async def test_unknown_sku_is_a_404(self, api):
         response = await api.get("/api/v1/products/sku/sku-nope")
 
