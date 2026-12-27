@@ -75,13 +75,26 @@ describe('authentication', () => {
         expect(res.body.error.code).toBe('UNAUTHENTICATED')
     })
 
-    test('a valid token is accepted and the user id is forwarded', async () => {
+    test('an administrator can change the catalog and the user id is forwarded', async () => {
         const res = await request(app())
             .post('/api/v1/products')
-            .set('Authorization', `Bearer ${accessToken(42)}`)
+            .set('Authorization', `Bearer ${accessToken(42, undefined, undefined, 'admin')}`)
             .send({ title: 'x' })
         expect(res.status).toBe(200)
         expect(res.body).toMatchObject({ service: 'products', userId: '42', body: { title: 'x' } })
+    })
+
+    test('a customer cannot change the catalog or the search index', async () => {
+        const token = `Bearer ${accessToken(42)}`
+        for (const call of [
+            request(app()).patch('/api/v1/products/1').send({ price: 1 }),
+            request(app()).post('/api/v1/products/1/stock').send({ delta: 5 }),
+            request(app()).post('/api/v1/index/reindex'),
+        ]) {
+            const res = await call.set('Authorization', token)
+            expect(res.status).toBe(403)
+            expect(res.body.error.code).toBe('FORBIDDEN')
+        }
     })
 
     test('tokens with a wrong signature or type are rejected', async () => {
@@ -153,5 +166,20 @@ describe('errors and cross-cutting concerns', () => {
         const res = await request(limited).get('/api/v1/deals')
         expect(res.status).toBe(429)
         expect(res.body.error.code).toBe('TOO_MANY_REQUESTS')
+    })
+
+    test('behind the proxy each client address has its own limit', async () => {
+        const from = (target: ReturnType<typeof app>, address: string) =>
+            request(target).get('/api/v1/deals').set('X-Forwarded-For', address)
+
+        const behindProxy = app({ rateLimitPerMinute: 1, trustProxy: true })
+        expect((await from(behindProxy, '10.0.0.1')).status).toBe(200)
+        expect((await from(behindProxy, '10.0.0.2')).status).toBe(200)
+        expect((await from(behindProxy, '10.0.0.1')).status).toBe(429)
+
+        // Without a proxy the header is only a claim of the client.
+        const direct = app({ rateLimitPerMinute: 1 })
+        await from(direct, '10.0.0.1')
+        expect((await from(direct, '10.0.0.2')).status).toBe(429)
     })
 })

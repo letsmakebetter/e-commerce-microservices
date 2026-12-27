@@ -73,8 +73,9 @@ export const testConfig = (overrides: Partial<GatewayConfig> = {}): GatewayConfi
     consulUrl: '',
     serviceAddress: 'localhost',
     servicePort: 4000,
+    trustProxy: false,
     ...overrides,
 })
 
-export const accessToken = (userId: number, secret = SECRET, type = 'access') =>
-    jwt.sign({ sub: String(userId), type }, secret, { algorithm: 'HS256', expiresIn: '5m' })
+export const accessToken = (userId: number, secret = SECRET, type = 'access', role = 'customer') =>
+    jwt.sign({ sub: String(userId), type, role }, secret, { algorithm: 'HS256', expiresIn: '5m' })
