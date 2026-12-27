@@ -28,6 +28,7 @@ export const startFakeService = (name: string): Promise<FakeService> =>
                 body: req.body,
                 requestId: req.header('x-request-id'),
                 userId: req.header('x-user-id') ?? null,
+                origin: req.header('origin') ?? null,
             })
         })
         const server: Server = app.listen(0, () => {

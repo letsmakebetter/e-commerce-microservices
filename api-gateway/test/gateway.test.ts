@@ -119,6 +119,16 @@ describe('authentication', () => {
         expect(res.body.userId).toBeNull()
     })
 
+    test('a service does not see the address of the page, so its own CORS list cannot refuse the request', async () => {
+        const res = await request(app())
+            .post('/api/v1/orders')
+            .set('Origin', 'https://localhost:3443')
+            .set('Authorization', `Bearer ${accessToken(7)}`)
+            .send({ items: [] })
+        expect(res.status).toBe(200)
+        expect(res.body).toMatchObject({ service: 'orders', origin: null, body: { customerId: 'user-7' } })
+    })
+
     test('the cart can be protected with CART_REQUIRES_AUTH', async () => {
         const res = await request(app({ cartRequiresAuth: true })).get('/api/v1/cart/1')
         expect(res.status).toBe(401)

@@ -89,8 +89,8 @@ const startOrderNotifications = (config, notifications) => {
         }
         try {
             connection = await amqp.connect(config.rabbitUrl, { timeout: 5000 })
-        } catch {
-            log('warn', `RabbitMQ not reachable, trying again in ${delaySeconds} s`)
+        } catch (err) {
+            log('warn', `no RabbitMQ connection, trying again in ${delaySeconds} s`, { error: String(err) })
             return again()
         }
         connection.on('error', (err) => log('warn', 'RabbitMQ connection error', { error: String(err) }))
