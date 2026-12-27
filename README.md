@@ -8,7 +8,8 @@ Term project of SFWE415 Group 4: an online store built from small services behin
 docker compose -f infra/docker/docker-compose.yml up --build
 ```
 
-The first run takes 10-15 minutes. Then open the store at <http://localhost:3000>; every other address is in
+The first run takes 10-15 minutes. Then open the store at <https://localhost:3443>. The certificate is
+self-signed, so the browser shows a warning once; <http://localhost:3000> works without it. Every other address is in
 [`docs/architecture/platform.md`](docs/architecture/platform.md).
 
 ## Components
@@ -20,7 +21,7 @@ The first run takes 10-15 minutes. Then open the store at <http://localhost:3000
 | Shopping Cart | `cart-cna-microservice/` | Java, Spring Boot, Redis | Alim |
 | Product Catalog, stock and search | `products-cna-microservice/` | Python, FastAPI, PostgreSQL, Elasticsearch | Deniz |
 | Orders and payment | `order-cna-microservice/` | Java, Spring Boot, MySQL, Stripe test mode | Deniz |
-| User Profile | `users-cna-microservice/` | Python, FastAPI, PostgreSQL | Hüseyin Burak |
+| Accounts, login, notifications | `users-cna-microservice/` | JavaScript, Express, MongoDB | Hüseyin Burak |
 | Logging, messaging, discovery, monitoring, CI | `infra/`, `.github/workflows/` | Loki, RabbitMQ, Consul, Prometheus, Grafana | Deniz |
 
 ## Repository layout

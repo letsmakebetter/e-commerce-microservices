@@ -64,11 +64,12 @@ the stock of a sku instead of reading the catalog database. That is what keeps
 
 | Component | Port | Language |
 | --- | --- | --- |
-| Frontend | 3000 | JavaScript (React) |
-| API Gateway | not decided | TypeScript |
-| User Service | 9090 | Python today, Node.js per the brief |
+| Frontend | 3443 (HTTPS), 3000 | TypeScript (React) |
+| API Gateway | 4000 | TypeScript |
+| User Service | 9090 | JavaScript (Node.js) |
 | **Product Service** | **8000** | **Python** |
-| Order Service | 8080 | Java |
+| Cart Service | 8080 | Java |
+| Order Service | 8082 | Java |
 
 ## 2. Product Service, inside
 
@@ -149,16 +150,16 @@ sequenceDiagram
     actor Shopper
     participant UI as Frontend
     participant GW as API Gateway
-    participant US as User Service
     participant PS as Product Service
     participant OS as Order Service
     participant ST as Stripe
+    participant MQ as RabbitMQ
+    participant US as User Service
 
     Shopper->>UI: presses "Place order"
     UI->>GW: POST /api/v1/orders (JWT)
-    GW->>US: verify the token
-    US-->>GW: user id
-    GW->>OS: POST /orders
+    GW->>GW: check the token
+    GW->>OS: POST /orders with the customer id of the token
 
     OS->>PS: GET /api/v1/products/sku/{sku}
     PS-->>OS: price, title, stock
@@ -168,8 +169,12 @@ sequenceDiagram
         PS-->>OS: 200, new stock level
         OS->>ST: charge the card
         ST-->>OS: payment confirmed
+        OS->>OS: status PAID, invoice
+        OS->>MQ: order.paid
         OS-->>GW: 201 order created
         GW-->>UI: order confirmation
+        MQ->>US: order.paid
+        US->>US: store a notification for the customer
     else not enough stock
         PS-->>OS: 409 with how many are left
         OS-->>GW: 409 out of stock
@@ -177,7 +182,7 @@ sequenceDiagram
     end
 ```
 
-Step 8 is the one that matters for correctness. The Product Service refuses to
+Taking the stock is the step that matters for correctness. The Product Service refuses to
 take stock below zero, so two shoppers buying the last item cannot both
 succeed; the second gets a 409 that says how many units are actually left.
 Double-clicking "Place order" hits the same path twice and is handled the same

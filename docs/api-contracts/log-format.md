@@ -68,4 +68,4 @@ level.
 | API Gateway (TypeScript) | yes | yes | `src/log.ts`, `src/middleware/logger.ts` |
 | Cart Service (Java) | yes | yes | `logback.xml`, `RequestIdFilter.java` |
 | Order Service (Java) | yes | yes | `logback-spring.xml`, request id in MDC |
-| User Service (Python) | no | no | Same approach as the Product Service |
+| User Service (JavaScript) | yes | yes | `src/log.js`, `src/middleware/requestLogger.js` |

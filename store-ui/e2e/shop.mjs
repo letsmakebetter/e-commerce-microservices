@@ -11,6 +11,7 @@ const browser = await chromium.launch()
 // The certificate of https://localhost:3443 is made by the container itself.
 const page = await browser.newPage({ ignoreHTTPSErrors: true })
 page.setDefaultTimeout(20000)
+const email = `browser-${Date.now()}@example.com`
 const pageErrors = []
 page.on('pageerror', (err) => pageErrors.push(err))
 
@@ -40,11 +41,11 @@ try {
 
     await step('a guest can fill a cart', async () => {
         await button('Add to Cart').click()
-        await page.getByText('Total: $ 29.50').waitFor()
+        await page.getByText('Total: $ 22.13').waitFor()
         await button('increase quantity').click()
-        await page.getByText('Total: $ 59.00').waitFor()
+        await page.getByText('Total: $ 44.26').waitFor()
         await page.reload()
-        await page.getByText('Total: $ 59.00').waitFor()
+        await page.getByText('Total: $ 44.26').waitFor()
     })
 
     await step('checkout asks for an account and keeps the cart', async () => {
@@ -52,7 +53,7 @@ try {
         await button('I am new here').click()
         await page.getByLabel('Name').fill('Browser Test')
         await page.getByLabel('Mobile').fill('+905550000002')
-        await page.getByLabel('E-mail').fill(`browser-${Date.now()}@example.com`)
+        await page.getByLabel('E-mail').fill(email)
         await page.getByLabel('Password').fill('test-password-123')
         await button('Create account').click()
         await page.getByText('2 x Memory Foam House Slippers').waitFor()
@@ -68,15 +69,15 @@ try {
         await page.getByLabel('Test Visa').check()
         await button('Pay and place order').click()
         await page.getByText('Thank you! Your order is paid.').waitFor()
-        await page.getByText('Total: $ 59.00').waitFor()
+        await page.getByText('Total: $ 44.26').waitFor()
     })
 
     await step('the order has an invoice', async () => {
         await button('My orders').click()
         await button('Invoice').click()
         await page.getByText(/^INV-\d{4}-\d{6}$/).waitFor()
-        await page.getByText('Browser Test').waitFor()
-        await page.getByText('Total: $ 59.00').waitFor()
+        await page.getByText(email).waitFor()
+        await page.getByText('Total: $ 44.26').waitFor()
     })
 
     await step('the customer is notified about the order', async () => {
@@ -84,7 +85,7 @@ try {
         for (let attempt = 1; ; attempt += 1) {
             await page.goto(`${STORE_URL}/notifications`)
             try {
-                await page.getByText('Your order is paid. Total: 59.00 USD.').waitFor({ timeout: 3000 })
+                await page.getByText('Your order is paid. Total: 44.26 USD.').waitFor({ timeout: 3000 })
                 return
             } catch (err) {
                 if (attempt === 5) throw err

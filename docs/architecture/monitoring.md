@@ -119,18 +119,15 @@ Consul with the tag `metrics`:
 - **Spring Boot (Cart):** add `io.micrometer:micrometer-registry-prometheus`
   and expose `management.endpoints.web.exposure.include=health,prometheus`;
   register with `Meta.metrics_path = /actuator/prometheus`.
-- **FastAPI (User):** the same `prometheus-client` code as
-  `products-cna-microservice/app/core/metrics.py`.
-- **Express (Gateway):** `prom-client` with `collectDefaultMetrics()` and an
+- **Express (Gateway, User):** `prom-client` with `collectDefaultMetrics()` and an
   `http_request_duration_seconds` histogram.
 
 ## Limits
 
 - One Prometheus with 7 days of data on local disk.
 - No Alertmanager: alerts are visible, not sent.
-- The Product and Order Services have their own metrics (same names and
-  labels, so the panels show both). The others are covered by the health
-  checks until they add `/metrics`.
+- Every service has its own metrics with the same names and labels, so the
+  panels show all of them. The store itself is only covered by the health check.
 
 ## How it was tested
 

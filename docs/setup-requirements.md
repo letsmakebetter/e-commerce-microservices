@@ -53,8 +53,8 @@ pip install -r requirements-dev.txt
 ```
 
 ```bash
-# users-cna-microservice (currently Python + Pipenv)
-pip install pipenv && pipenv sync --dev
+# users-cna-microservice (JavaScript)
+npm install
 ```
 
 ```bash
@@ -111,17 +111,17 @@ Done (details in `docs/architecture/`):
   simulated), in `order-cna-microservice/`. The API Gateway still needs a
   route for it (`docs/architecture/platform.md`).
 - **Gradle wrapper** - now committed in the Cart Service.
+- **User Service** - JavaScript, Express, JWT and MongoDB, in
+  `users-cna-microservice/`.
+- **Invoices** and **notifications after an order** - Order and User Service.
+- **HTTPS** - the store and the API at <https://localhost:3443>.
 
 Still open:
 
-- **User Service** - the brief defines it in **Node.js with Express and
-  MongoDB**. The branch holds Python, FastAPI and PostgreSQL / SQLite.
-- **The other services in the shared tools** - only the Product Service sends
-  events, registers in Consul, serves `/metrics` and writes the JSON log
-  line. The others are still collected (health checks, plain logs) but should
-  follow [`api-contracts/events.md`](api-contracts/events.md),
-  [`api-contracts/log-format.md`](api-contracts/log-format.md) and
-  [`architecture/monitoring.md`](architecture/monitoring.md).
+- **HTTPS between the containers** - inside the Docker network the services
+  talk plain HTTP. No service port is open to other computers.
+- **Automatic deployment** - GitHub Actions tests and builds everything, but
+  does not publish the images.
 - **Swagger in the Cart Service and the gateway** - their specs are written by
   hand in `docs/api-contracts/openapi/` for now.
 
