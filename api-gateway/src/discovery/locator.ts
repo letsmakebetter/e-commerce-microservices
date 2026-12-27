@@ -5,7 +5,7 @@ const CACHE_MS = 15000
 
 /** The names the services register under in Consul. */
 const CONSUL_NAMES: Record<ServiceName, string> = {
-    users: 'user-profile',
+    users: 'user-service',
     products: 'product-service',
     cart: 'cart-service',
     orders: 'order-service',

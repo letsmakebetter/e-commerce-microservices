@@ -1,12 +1,11 @@
-FROM python:3.12-slim
-
+FROM node:20-alpine
+ENV NODE_ENV=production
 WORKDIR /app
-
-COPY Pipfile Pipfile.lock ./
-RUN pip install --no-cache-dir pipenv && pipenv sync --system
-
-COPY . .
-
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY src ./src
+USER node
 EXPOSE 9090
-
-CMD ["uvicorn", "app:app", "--host", "0.0.0.0", "--port", "9090"]
+HEALTHCHECK --interval=10s --timeout=3s --start-period=15s --retries=6 \
+  CMD wget -qO- http://127.0.0.1:9090/ready || exit 1
+CMD ["node", "src/server.js"]

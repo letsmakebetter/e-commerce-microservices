@@ -1,8 +1,5 @@
 .DS_Store
-/venv/
+/node_modules/
 /.vscode/
 /.env
-/*.db
-/.pytest_cache/
-__pycache__/
-**/__pycache__/
+/coverage/
