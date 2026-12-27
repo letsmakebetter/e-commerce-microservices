@@ -106,7 +106,7 @@ test('search results, which only carry skus, can be opened', async () => {
     expect(calls[0].url).toBe('/api/v1/search');
     expect(product).toMatchObject({ thumbnail: '/assets/a.jpg', variants: [{ sku: 'sku2441' }] });
     await api.products.findProducts({ category: 'Shoes' });
-    expect(calls[1].url).toBe('/api/v1/products');
+    expect(calls.map(({ url }) => url)).toContain('/api/v1/products');
 });
 
 test('the deal price of a product is read when there is one', async () => {
@@ -115,6 +115,14 @@ test('the deal price of a product is read when there is one', async () => {
     expect(await api.products.default('sku2441')).toMatchObject({ price: 145.99, dealPrice: 109.49 });
     handler = () => ({ data: { data: { ...product, dealPrice: null } } });
     expect((await api.products.default('sku2441'))?.dealPrice).toBeUndefined();
+});
+
+test('search results show the deal price of the sku they open', async () => {
+    const found = [{ _id: '1', title: 'Pumps', price: '145.99', skus: ['sku2441', 'sku2442'] }, { _id: '2', title: 'Pens', price: '12.99', skus: ['sku9501', 'sku9500'] }];
+    const deals = [{ sku: 'sku2441', dealPrice: '109.49' }, { sku: 'sku9500', dealPrice: '9.74' }];
+    handler = (config) => ({ data: { data: config.url?.includes('/deals') ? deals : found } });
+    const products = await api.products.findProducts({ q: 'p' });
+    expect(products.map(({ dealPrice }) => dealPrice)).toEqual([109.49, undefined]);
 });
 
 test('an invoice has numbers instead of strings', async () => {

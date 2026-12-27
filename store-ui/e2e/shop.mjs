@@ -35,6 +35,7 @@ try {
     await step('the search box finds a product', async () => {
         await page.getByRole('textbox', { name: 'search' }).fill('slippers')
         await page.keyboard.press('Enter')
+        await page.getByText('$ 22.13').waitFor()
         await page.getByText('Memory Foam House Slippers').click()
         await page.waitForURL('**/product/sku3101')
     })
