@@ -3,9 +3,12 @@ package com.ecommerce.order.web;
 import java.net.URI;
 import java.util.List;
 
+import com.ecommerce.order.domain.Order;
+import com.ecommerce.order.service.InvoiceService;
 import com.ecommerce.order.service.OrderService;
 import com.ecommerce.order.service.OrderService.PlaceResult;
 import com.ecommerce.order.web.OrderDtos.CreateOrderRequest;
+import com.ecommerce.order.web.OrderDtos.InvoiceResponse;
 import com.ecommerce.order.web.OrderDtos.OrderResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -28,9 +31,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class OrderController {
 
     private final OrderService service;
+    private final InvoiceService invoices;
 
-    public OrderController(OrderService service) {
+    public OrderController(OrderService service, InvoiceService invoices) {
         this.service = service;
+        this.invoices = invoices;
     }
 
     @PostMapping
@@ -60,6 +65,14 @@ public class OrderController {
     @Operation(summary = "The orders of one customer, newest first")
     public List<OrderResponse> forCustomer(@RequestParam String customerId) {
         return service.forCustomer(customerId).stream().map(OrderResponse::from).toList();
+    }
+
+    @GetMapping("/{id}/invoice")
+    @Operation(summary = "The invoice of a paid order",
+            description = "404 when the order was not paid. status is REFUNDED after the order was cancelled.")
+    public InvoiceResponse invoice(@PathVariable String id) {
+        Order order = service.get(id);
+        return InvoiceResponse.from(invoices.forOrder(order), order);
     }
 
     @PostMapping("/{id}/cancel")

@@ -3,8 +3,10 @@ package com.ecommerce.order.web;
 import java.time.Instant;
 import java.util.List;
 
+import com.ecommerce.order.domain.Invoice;
 import com.ecommerce.order.domain.Order;
 import com.ecommerce.order.domain.OrderItem;
+import com.ecommerce.order.domain.OrderStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -52,6 +54,20 @@ public final class OrderDtos {
                     order.getTotal().toPlainString(), order.getCurrency(), order.getPaymentId(),
                     order.getFailureReason(), order.getItems().stream().map(OrderItemResponse::from).toList(),
                     order.getCreatedAt(), order.getUpdatedAt());
+        }
+    }
+
+    public record InvoiceResponse(
+            @Schema(example = "INV-2026-000042") String number,
+            Instant issuedAt, String orderId, String customerId,
+            @Schema(allowableValues = {"PAID", "REFUNDED"}) String status,
+            List<OrderItemResponse> items, String total, String currency, String paymentId) {
+
+        static InvoiceResponse from(Invoice invoice, Order order) {
+            String status = order.getStatus() == OrderStatus.CANCELLED ? "REFUNDED" : "PAID";
+            return new InvoiceResponse(invoice.getNumber(), invoice.getIssuedAt(), order.getId(),
+                    order.getCustomerId(), status, order.getItems().stream().map(OrderItemResponse::from).toList(),
+                    order.getTotal().toPlainString(), order.getCurrency(), order.getPaymentId());
         }
     }
 }

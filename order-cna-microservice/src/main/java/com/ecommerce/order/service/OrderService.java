@@ -33,7 +33,7 @@ import org.springframework.stereotype.Service;
  * 3. Reserve the stock, item by item. If one item is out of stock, give back what
  *    was already reserved and answer 409.
  * 4. Save the order (PENDING_PAYMENT) and charge the card.
- * 5. Paid: status PAID. Declined: give the stock back, status PAYMENT_FAILED, 402.
+ * 5. Paid: status PAID and an invoice. Declined: give the stock back, status PAYMENT_FAILED, 402.
  *
  * There is no transaction across services, so step 3 and 5 undo their own work
  * by hand ("compensation").
@@ -48,12 +48,15 @@ public class OrderService {
     private final ProductCatalog catalog;
     private final PaymentGateway payments;
     private final OrderEvents events;
+    private final InvoiceService invoices;
 
-    public OrderService(OrderRepository orders, ProductCatalog catalog, PaymentGateway payments, OrderEvents events) {
+    public OrderService(OrderRepository orders, ProductCatalog catalog, PaymentGateway payments, OrderEvents events,
+                        InvoiceService invoices) {
         this.orders = orders;
         this.catalog = catalog;
         this.payments = payments;
         this.events = events;
+        this.invoices = invoices;
     }
 
     /** created is false when an earlier order with the same Idempotency-Key was returned. */
@@ -126,6 +129,7 @@ public class OrderService {
             order.markPaid(payment.paymentId());
             order = orders.save(order);
             LOG.info("order {} paid, total {} {}", order.getId(), order.getTotal(), currency);
+            createInvoice(order);
             events.publish(OrderEvents.ORDER_PAID, order);
             return new PlaceResult(order, true);
         }
@@ -165,6 +169,16 @@ public class OrderService {
         order = orders.save(order);
         events.publish(OrderEvents.ORDER_CANCELLED, order);
         return order;
+    }
+
+    /** The customer has already paid, so a problem here must not look like a failed order. */
+    private void createInvoice(Order order) {
+        try {
+            invoices.forOrder(order);
+        } catch (RuntimeException ex) {
+            LOG.error("no invoice yet for order {}, it is made when somebody asks for it: {}",
+                    order.getId(), ex.getMessage());
+        }
     }
 
     private void giveBack(List<Reservation> reserved) {

@@ -48,7 +48,7 @@ public class HttpProductCatalog implements ProductCatalog {
                     product.path("_id").asText(),
                     sku,
                     product.path("title").asText(),
-                    new BigDecimal(product.path("price").asText()),
+                    currentPrice(product),
                     product.path("currency").asText("USD"));
         } catch (HttpClientErrorException ex) {
             if (ex.getStatusCode().value() == 404) {
@@ -58,6 +58,12 @@ public class HttpProductCatalog implements ProductCatalog {
         } catch (RestClientException ex) {
             throw ApiException.unavailable("The Product Service is not reachable");
         }
+    }
+
+    /** The deal price of the sku when it has one, otherwise the normal price. */
+    static BigDecimal currentPrice(JsonNode product) {
+        JsonNode deal = product.path("dealPrice");
+        return new BigDecimal((deal.isMissingNode() || deal.isNull() ? product.path("price") : deal).asText());
     }
 
     @Override
