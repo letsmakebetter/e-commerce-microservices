@@ -102,3 +102,10 @@ ch.consume(queue, (msg) => { const event = JSON.parse(msg.content); /* ... */ ch
 | --- | --- | --- |
 | `product-service.search-index` | all five product events | Keeps Elasticsearch in step with PostgreSQL |
 | `product-service.search-index.dead` | `ecommerce.events.dead` | Messages that failed twice, kept for inspection |
+
+## Queues the User Service owns
+
+| Queue | Bound to | Purpose |
+| --- | --- | --- |
+| `user-service.order-notifications` | `order.*` | One notification for the customer per order event |
+| `user-service.order-notifications.dead` | `ecommerce.events.dead` | Messages that failed twice, kept for inspection |

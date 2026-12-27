@@ -10,6 +10,7 @@ import com.ecommerce.order.domain.Order;
 import com.ecommerce.order.domain.OrderRepository;
 import com.ecommerce.order.domain.OrderStatus;
 import com.ecommerce.order.messaging.OrderEvents;
+import com.ecommerce.order.service.InvoiceService;
 import com.ecommerce.order.service.OrderService;
 import com.ecommerce.order.service.OrderService.PlaceResult;
 import com.ecommerce.order.web.ApiException;
@@ -37,6 +38,7 @@ class OrderServiceTest {
     private PaymentGateway payments;
     private OrderRepository orders;
     private OrderEvents events;
+    private InvoiceService invoices;
     private OrderService service;
 
     @BeforeEach
@@ -50,7 +52,8 @@ class OrderServiceTest {
         when(orders.saveAndFlush(any(Order.class))).thenAnswer(call -> call.getArgument(0));
         when(orders.findByIdempotencyKey(anyString())).thenReturn(Optional.empty());
         events = mock(OrderEvents.class);
-        service = new OrderService(orders, catalog, payments, events);
+        invoices = mock(InvoiceService.class);
+        service = new OrderService(orders, catalog, payments, events, invoices);
     }
 
     private static CreateOrderRequest request(String paymentMethod, OrderItemRequest... items) {
@@ -69,6 +72,17 @@ class OrderServiceTest {
         assertThat(order.getItems().get(0).getUnitPrice()).isEqualByComparingTo("145.99");
         assertThat(catalog.stockOf("301671")).isEqualTo(3);
         verify(payments).charge(anyString(), eq(new BigDecimal("291.98")), eq("USD"), eq("pm_card_visa"));
+        verify(invoices).forOrder(order);
+        verify(events).publish(OrderEvents.ORDER_PAID, order);
+    }
+
+    @Test
+    void aProblemWithTheInvoiceDoesNotFailAPaidOrder() {
+        when(invoices.forOrder(any(Order.class))).thenThrow(new IllegalStateException("database is gone"));
+
+        Order order = service.place(request(null, new OrderItemRequest("sku2441", 1)), null).order();
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.PAID);
         verify(events).publish(OrderEvents.ORDER_PAID, order);
     }
 
@@ -107,6 +121,7 @@ class OrderServiceTest {
         verify(orders).save(saved.capture());
         assertThat(saved.getValue().getStatus()).isEqualTo(OrderStatus.PAYMENT_FAILED);
         assertThat(saved.getValue().getFailureReason()).contains("declined");
+        verify(invoices, never()).forOrder(any(Order.class));
         verify(events).publish(OrderEvents.ORDER_PAYMENT_FAILED, saved.getValue());
     }
 

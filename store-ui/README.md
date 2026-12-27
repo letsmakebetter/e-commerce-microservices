@@ -15,6 +15,8 @@ Web front end of the Group 4 e-commerce project. Built with React, TypeScript an
 | `/login`, `/register` | Sign in, create an account |
 | `/checkout` | Pay with a test card and place the order (needs an account) |
 | `/orders` | Own orders, cancel and refund (needs an account) |
+| `/orders/:id/invoice` | Invoice of a paid order, can be printed or saved as PDF (needs an account) |
+| `/notifications` | What happened to own orders (needs an account) |
 
 ## How it talks to the backend
 
@@ -29,8 +31,9 @@ All requests go through the API Gateway (`api-gateway/`, port 4000):
 | Get cart | `GET /api/v1/cart/{customerId}` | Cart Service |
 | Save cart | `POST /api/v1/cart` | Cart Service |
 | Clear cart | `DELETE /api/v1/cart/{customerId}` | Cart Service |
-| Sign in, create account, profile | `POST /api/v1/auth/login`, `/auth/register`, `GET /api/v1/users/me` | User Profile |
-| Place, list, cancel orders | `POST`, `GET /api/v1/orders`, `POST /api/v1/orders/{id}/cancel` | Order Service |
+| Sign in, create account, profile | `POST /api/v1/auth/login`, `/auth/register`, `GET /api/v1/users/me` | User Service |
+| Notifications | `GET /api/v1/users/me/notifications`, `POST .../read` | User Service |
+| Place, list, cancel orders, invoice | `POST`, `GET /api/v1/orders`, `POST /api/v1/orders/{id}/cancel`, `GET /api/v1/orders/{id}/invoice` | Order Service |
 
 ## Accounts, carts and orders
 
@@ -41,6 +44,14 @@ All requests go through the API Gateway (`api-gateway/`, port 4000):
 - Payment runs in test mode with Stripe's test cards; no card number is asked for. Prices are not sent with an
   order, the Order Service reads them from the Product Service.
 - Each checkout has an `Idempotency-Key`, so trying again after a timeout does not pay twice.
+
+- A product on offer is shown, put into the cart and charged with its deal price.
+
+## HTTPS
+
+The Docker image serves the store on port 80 and, encrypted, on port 443 (`https://localhost:3443` in Docker Compose).
+nginx sends `/api` to the gateway, so page and API share one encrypted address. A self-signed certificate is made on
+the first start (`tls-certificate.sh`); mount `store.crt` and `store.key` in `/etc/nginx/tls` to use a real one.
 
 ## Prerequisites
 

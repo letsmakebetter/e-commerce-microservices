@@ -5,7 +5,8 @@
 # The first run builds five images and downloads the rest (about 3-4 GB), so
 # give it 10-15 minutes. After that it starts in about a minute.
 #
-#   Store (React)          http://localhost:3000
+#   Store (React)          https://localhost:3443     self-signed certificate, accept the warning once
+#                          http://localhost:3000      the same without encryption
 #   API Gateway            http://localhost:4000      /health/services shows every service
 #   API docs (Swagger)     http://localhost:8081      all services on one page
 #   Product Service        http://localhost:8000/docs
@@ -16,6 +17,9 @@
 #   Consul UI              http://localhost:8500
 #   Grafana                http://localhost:3001      metrics and logs
 #   Prometheus             http://localhost:9092
+#
+# Only the HTTPS store can be reached from other computers. Every other port is open
+# on this machine only.
 #
 # Every service keeps its own database ("database per service"): nothing reads
 # another service's data store.
@@ -67,15 +71,13 @@ services:
       start_period: 40s
 
   users-db:
-    image: postgres:16
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: users
+    image: mongo:7
+    # Little memory is enough for the accounts; the default takes half of the machine.
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
     volumes:
-      - users-db-data:/var/lib/postgresql/data
+      - users-mongo-data:/data/db
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d users"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -112,7 +114,7 @@ services:
   rabbitmq:
     image: rabbitmq:4.4.2-management
     ports:
-      - "15672:15672"
+      - "127.0.0.1:15672:15672"
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
@@ -127,7 +129,7 @@ services:
     image: hashicorp/consul:1.22.7
     command: ["agent", "-dev", "-client=0.0.0.0", "-ui"]
     ports:
-      - "8500:8500"
+      - "127.0.0.1:8500:8500"
     healthcheck:
       test: ["CMD", "consul", "members"]
       interval: 5s
@@ -151,7 +153,7 @@ services:
       SERVICE_ADDRESS: products
       SERVICE_PORT: "8000"
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     depends_on:
       products-db:
         condition: service_healthy
@@ -182,24 +184,32 @@ services:
       products:
         condition: service_healthy
 
-  # Python, FastAPI - Huseyin Burak Kasikci
+  # JavaScript, Express - Huseyin Burak Kasikci
   users:
     build: ../../users-cna-microservice
     environment:
-      DATABASE_URL: postgresql+asyncpg://postgres:postgres@users-db:5432/users
+      MONGODB_URL: mongodb://users-db:27017
+      MONGODB_DATABASE: users
       JWT_SECRET_KEY: *jwt-secret
       CORS_ORIGINS: http://localhost:3000,http://localhost:8081
-      CONSUL_ENABLED: "true"
+      # May change the catalog. Set your own password for anything beyond a local demo.
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-local-dev-admin}
+      # Order events become notifications.
+      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
       CONSUL_URL: http://consul:8500
-      CONSUL_SERVICE_ADDRESS: users
+      SERVICE_ADDRESS: users
+      SERVICE_PORT: "9090"
     ports:
-      - "9090:9090"
+      - "127.0.0.1:9090:9090"
     depends_on:
       users-db:
         condition: service_healthy
-      # Registers once, while it starts, so Consul has to answer by then.
+      # The service connects to these two in the background.
+      rabbitmq:
+        condition: service_started
       consul:
-        condition: service_healthy
+        condition: service_started
 
   # Java, Spring Boot - Alim Ozgur Ozturk
   cart:
@@ -211,7 +221,7 @@ services:
       SERVICE_ADDRESS: cart
       SERVICE_PORT: "8080"
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       cart-redis:
         condition: service_healthy
@@ -234,7 +244,7 @@ services:
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       CORS_ORIGINS: http://localhost:3000,http://localhost:8081
     ports:
-      - "8082:8082"
+      - "127.0.0.1:8082:8082"
     depends_on:
       order-db:
         condition: service_healthy
@@ -261,8 +271,10 @@ services:
       # Must match the User Service, which signs the tokens.
       JWT_SECRET_KEY: *jwt-secret
       CART_REQUIRES_AUTH: "false"
+      # nginx in store-ui tells the gateway the address of the client.
+      TRUST_PROXY: "true"
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
     depends_on:
       - products
       - users
@@ -274,11 +286,15 @@ services:
     build:
       context: ../../store-ui
       args:
-        # Used by the shopper's browser, so it is the address on this machine.
-        REACT_APP_API_GATEWAY_URL: http://localhost:4000/
+        # The same address as the page; nginx sends /api to the gateway.
+        REACT_APP_API_GATEWAY_URL: /
         REACT_APP_USE_MOCKS: "false"
     ports:
-      - "3000:80"
+      - "3443:443"
+      - "127.0.0.1:3000:80"
+    volumes:
+      # Keeps the certificate, so the browser asks only once.
+      - store-ui-tls:/etc/nginx/tls
     depends_on:
       - api-gateway
 
@@ -293,7 +309,7 @@ services:
       URLS: >-
         [
           {"name": "Product Service (Python)", "url": "http://localhost:8000/openapi.json"},
-          {"name": "User Service (Python)", "url": "http://localhost:9090/openapi.json"},
+          {"name": "User Service (JavaScript)", "url": "http://localhost:9090/openapi.json"},
           {"name": "Order Service (Java)", "url": "http://localhost:8082/v3/api-docs"},
           {"name": "Cart Service (Java)", "url": "/specs/cart-service.yaml"},
           {"name": "API Gateway (TypeScript)", "url": "/specs/api-gateway.yaml"}
@@ -302,15 +318,16 @@ services:
     volumes:
       - ../../docs/api-contracts/openapi:/usr/share/nginx/html/specs:ro
     ports:
-      - "8081:8080"
+      - "127.0.0.1:8081:8080"
 
 volumes:
   products-db-data:
   products-search-data:
-  users-db-data:
+  users-mongo-data:
   order-db-data:
   cart-redis-data:
   rabbitmq-data:
+  store-ui-tls:
 
 networks:
   default:

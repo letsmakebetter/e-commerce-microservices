@@ -45,7 +45,14 @@ const Search = () => {
                                 <Box sx={{ textAlign: 'center' }}><img src={product.thumbnail} height="150" alt="" /></Box>
                                 <CardContent>
                                     <Typography color="text.secondary">{product.title}</Typography>
-                                    <Typography variant="h6">$ {product.price.toFixed(2)}</Typography>
+                                    <Typography variant="h6">
+                                        $ {(product.dealPrice ?? product.price).toFixed(2)}
+                                        {product.dealPrice !== undefined && (
+                                            <Typography component="span" color="text.secondary" sx={{ ml: 1, textDecoration: 'line-through' }}>
+                                                $ {product.price.toFixed(2)}
+                                            </Typography>
+                                        )}
+                                    </Typography>
                                     {product.stock === 0 && <Typography variant="body2" color="error">Out of stock</Typography>}
                                 </CardContent>
                             </CardActionArea>

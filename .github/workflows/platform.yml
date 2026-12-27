@@ -46,13 +46,13 @@ jobs:
           {
             echo "gateway=$(has api-gateway/package.json)"
             echo "store-ui=$(has store-ui/package.json)"
-            echo "users=$(has users-cna-microservice/Pipfile)"
+            echo "users=$(has users-cna-microservice/package.json)"
             echo "cart=$(has cart-cna-microservice/build.gradle)"
             echo "order=$(has order-cna-microservice/pom.xml)"
             echo "products=$(has products-cna-microservice/requirements.txt)"
           } >> "$GITHUB_OUTPUT"
           if [ -f api-gateway/package.json ] && [ -f store-ui/package.json ] \
-            && [ -f users-cna-microservice/Pipfile ] && [ -f cart-cna-microservice/build.gradle ] \
+            && [ -f users-cna-microservice/package.json ] && [ -f cart-cna-microservice/build.gradle ] \
             && [ -f products-cna-microservice/requirements.txt ] && [ -f order-cna-microservice/pom.xml ]; then
             echo "all=true" >> "$GITHUB_OUTPUT"
           else
@@ -158,17 +158,31 @@ jobs:
     needs: detect
     if: needs.detect.outputs.users == 'true'
     runs-on: ubuntu-latest
+    # The tests store accounts in a real MongoDB.
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping: 1}).ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: users-cna-microservice
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.12"
-      - run: pip install pipenv
-      - run: pipenv sync --dev
-      - run: pipenv run pytest -q
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: users-cna-microservice/package-lock.json
+      - run: npm ci
+      - run: npm test
+        env:
+          MONGODB_URL: mongodb://localhost:27017
 
   cart:
     name: Cart Service tests
@@ -281,6 +295,7 @@ jobs:
             -H "Content-Type: application/json" \
             -d '{"customerId":"ci@example.com","items":[{"productId":"p-1","sku":"sku-1","title":"CI","quantity":1,"price":1.5,"currency":"USD"}],"currency":"USD"}' | head -c 200; echo
           curl -fsS http://localhost:3000/ > /dev/null && echo "store UI answers"
+          curl -fsSk https://localhost:3443/api/v1/deals > /dev/null && echo "store and API answer over HTTPS"
 
       - name: Place an order (Order Service -> Product Service stock, simulated payment)
         run: |
@@ -333,11 +348,21 @@ jobs:
           expect 402 -X POST $api/orders -H "$json" -H "Authorization: Bearer $token" \
             -d '{"items":[{"sku":"sku2441","quantity":1}],"paymentMethod":"pm_card_chargeDeclined"}'
           expect 404 $api/orders/$order_id -H "Authorization: Bearer $other"
+          # sku2441 is on offer: the deal price is charged, not the normal price.
+          expect 200 $api/orders/$order_id/invoice -H "Authorization: Bearer $token"
+          [ "$(field "['total']" < /tmp/answer.json)" = "109.49" ]
+          expect 404 $api/orders/$order_id/invoice -H "Authorization: Bearer $other"
           expect 200 -X POST $api/orders/$order_id/cancel -H "Authorization: Bearer $token"
           [ "$(field "['status']" < /tmp/answer.json)" = "CANCELLED" ]
           expect 200 $api/orders -H "Authorization: Bearer $other"
           [ "$(cat /tmp/answer.json)" = "[]" ]
           echo "cart and order rules hold"
+
+          admin=$(curl -fsS -X POST $api/auth/login -H "$json" \
+            -d '{"email":"admin@example.com","password":"local-dev-admin"}' | field "['access_token']")
+          expect 403 -X PATCH $api/products/301671 -H "$json" -H "Authorization: Bearer $token" -d '{"brand":"Guess"}'
+          expect 200 -X PATCH $api/products/301671 -H "$json" -H "Authorization: Bearer $admin" -d '{"brand":"Guess"}'
+          echo "only the administrator can change the catalog"
 
       - uses: actions/setup-node@v4
         with:
@@ -349,11 +374,13 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           node shop.mjs
+        env:
+          STORE_URL: https://localhost:3443
 
       - name: Every service is registered in Consul and scraped by Prometheus
         run: |
           set -e
-          for name in product-service order-service cart-service user-profile api-gateway; do
+          for name in product-service order-service cart-service user-service api-gateway; do
             for attempt in $(seq 1 12); do
               if curl -fsS "http://localhost:8500/v1/health/service/$name?passing=true" | grep -q "\"$name\""; then
                 echo "$name registered in Consul"; break

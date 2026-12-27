@@ -18,6 +18,8 @@ export interface Product {
     title: string
     description: string
     price: number
+    /** Only when this sku is on offer: the price that is charged. */
+    dealPrice?: number
     currency: string
     rating: number
     stock?: number

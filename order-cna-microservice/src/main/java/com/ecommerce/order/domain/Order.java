@@ -101,6 +101,11 @@ public class Order {
         touch();
     }
 
+    /** Also true for a paid order that was cancelled and refunded later. */
+    public boolean wasPaid() {
+        return paymentId != null && failureReason == null;
+    }
+
     private void touch() {
         this.updatedAt = Instant.now();
     }

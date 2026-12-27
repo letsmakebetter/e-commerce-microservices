@@ -28,6 +28,7 @@ const toProduct = (raw: any): Product => ({
     ...raw,
     _id: String(raw._id),
     price: toNumber(raw.price),
+    dealPrice: raw.dealPrice == null ? undefined : toNumber(raw.dealPrice),
     rating: toNumber(raw.rating),
     thumbnail: assetPath(raw.thumbnail),
     // Search results only carry the skus.
@@ -58,10 +59,17 @@ export const findProducts = async ({ q, category }: ProductFilter): Promise<Prod
         const text = q?.toLowerCase()
         return mockProducts.filter((product) => !text || product.title.toLowerCase().includes(text))
     }
-    const response = await axiosClient.get(apiUrl + (q ? 'api/v1/search' : 'api/v1/products'), {
-        params: { q: q || undefined, category: category || undefined, limit: 50 },
-    })
-    return (response.data?.data ?? []).map(toProduct)
+    const [response, deals] = await Promise.all([
+        axiosClient.get(apiUrl + (q ? 'api/v1/search' : 'api/v1/products'), {
+            params: { q: q || undefined, category: category || undefined, limit: 50 },
+        }),
+        getDeals(),
+    ])
+    // The lists have no deal prices. A result opens the page of its first sku, so that price counts.
+    return (response.data?.data ?? []).map(toProduct).map((product: Product) => ({
+        ...product,
+        dealPrice: deals.find(({ sku }) => sku === product.variants[0]?.sku)?.dealPrice,
+    }))
 }
 
 const getProductByVariantSku = async (sku?: string): Promise<Product | undefined> => {

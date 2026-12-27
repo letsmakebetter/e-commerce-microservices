@@ -1,6 +1,7 @@
 package com.ecommerce.order;
 
 import com.ecommerce.order.clients.ProductCatalog;
+import com.ecommerce.order.domain.InvoiceRepository;
 import com.ecommerce.order.domain.OrderRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -42,6 +43,9 @@ class OrderApiTest {
     private OrderRepository orders;
 
     @Autowired
+    private InvoiceRepository invoices;
+
+    @Autowired
     private ObjectMapper json;
 
     @MockBean
@@ -52,6 +56,7 @@ class OrderApiTest {
 
     @BeforeEach
     void setUp() {
+        invoices.deleteAll();
         orders.deleteAll();
         when(catalog.findBySku(anyString())).thenAnswer(call -> fake.findBySku(call.<String>getArgument(0)));
         doAnswer(call -> {
@@ -102,6 +107,32 @@ class OrderApiTest {
     }
 
     @Test
+    void aPaidOrderHasOneInvoiceThatShowsARefund() throws Exception {
+        String id = body(mvc.perform(post("/orders").contentType(MediaType.APPLICATION_JSON).content(ORDER))
+                .andReturn()).path("id").asText();
+        assertThat(invoices.count()).isEqualTo(1);
+
+        String number = body(mvc.perform(get("/orders/" + id + "/invoice"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.orderId").value(id))
+                .andExpect(jsonPath("$.status").value("PAID"))
+                .andExpect(jsonPath("$.total").value("291.98"))
+                .andExpect(jsonPath("$.items[0].lineTotal").value("291.98"))
+                .andReturn()).path("number").asText();
+        assertThat(number).matches("INV-\\d{4}-\\d{6}");
+
+        mvc.perform(post("/orders/" + id + "/cancel")).andExpect(status().isOk());
+        mvc.perform(get("/orders/" + id + "/invoice"))
+                .andExpect(jsonPath("$.number").value(number))
+                .andExpect(jsonPath("$.status").value("REFUNDED"));
+
+        // A paid order without an invoice (older than this feature) gets one when it is asked for.
+        invoices.deleteAll();
+        mvc.perform(get("/orders/" + id + "/invoice")).andExpect(status().isOk());
+        assertThat(invoices.count()).isEqualTo(1);
+    }
+
+    @Test
     void theSameIdempotencyKeyTwiceReturnsTheFirstOrderWith200() throws Exception {
         String first = body(mvc.perform(post("/orders").contentType(MediaType.APPLICATION_JSON).content(ORDER)
                         .header("Idempotency-Key", "checkout-42"))
@@ -131,6 +162,10 @@ class OrderApiTest {
         String orderId = error.path("error").path("details").path("orderId").asText();
         mvc.perform(get("/orders/" + orderId))
                 .andExpect(jsonPath("$.status").value("PAYMENT_FAILED"));
+        mvc.perform(post("/orders/" + orderId + "/cancel")).andExpect(status().isOk());
+        mvc.perform(get("/orders/" + orderId + "/invoice"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
     }
 
     @Test

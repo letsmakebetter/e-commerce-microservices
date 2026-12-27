@@ -28,6 +28,7 @@ export const startFakeService = (name: string): Promise<FakeService> =>
                 body: req.body,
                 requestId: req.header('x-request-id'),
                 userId: req.header('x-user-id') ?? null,
+                origin: req.header('origin') ?? null,
             })
         })
         const server: Server = app.listen(0, () => {
@@ -73,8 +74,9 @@ export const testConfig = (overrides: Partial<GatewayConfig> = {}): GatewayConfi
     consulUrl: '',
     serviceAddress: 'localhost',
     servicePort: 4000,
+    trustProxy: false,
     ...overrides,
 })
 
-export const accessToken = (userId: number, secret = SECRET, type = 'access') =>
-    jwt.sign({ sub: String(userId), type }, secret, { algorithm: 'HS256', expiresIn: '5m' })
+export const accessToken = (userId: number, secret = SECRET, type = 'access', role = 'customer') =>
+    jwt.sign({ sub: String(userId), type, role }, secret, { algorithm: 'HS256', expiresIn: '5m' })

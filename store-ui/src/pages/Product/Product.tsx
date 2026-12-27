@@ -47,6 +47,7 @@ const Product = () => {
     }
 
     const soldOut = product.stock === 0
+    const price = product.dealPrice ?? product.price
 
     const handleAddToCart = async (nextPage: string) => {
         try {
@@ -55,7 +56,7 @@ const Product = () => {
                 sku: id ?? product.variants[0]?.sku ?? '',
                 title: product.title,
                 quantity,
-                price: product.price,
+                price,
                 currency: product.currency
             })
             navigate(nextPage)
@@ -87,7 +88,12 @@ const Product = () => {
                                 <Typography>{product.description}</Typography>
                             </Grid>
                             <Grid item sx={{ p: 1 }}>
-                                <Typography variant="h6">$ {product.price.toFixed(2)}</Typography>
+                                <Typography variant="h6" component="span">$ {price.toFixed(2)}</Typography>
+                                {price < product.price && (
+                                    <Typography component="span" color="text.secondary" sx={{ ml: 1, textDecoration: 'line-through' }}>
+                                        $ {product.price.toFixed(2)}
+                                    </Typography>
+                                )}
                             </Grid>
                             <Grid item sx={{ p: 1 }}>
                                 Rating&nbsp;&nbsp;<Chip icon={<StarIcon />} label={product.rating} />

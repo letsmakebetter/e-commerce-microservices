@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
@@ -86,6 +87,10 @@ class ProductRepository:
             select(column).where(column.is_not(None)).distinct().order_by(column)
         )
         return [row for row in rows if row]
+
+    async def deal_price(self, sku: str) -> Decimal | None:
+        """The lowest deal price of this sku, if it is on offer."""
+        return await self.session.scalar(select(func.min(Deal.deal_price)).where(Deal.sku == sku))
 
     async def list_deals(self, limit: int = 50) -> list[Deal]:
         rows = await self.session.scalars(select(Deal).order_by(Deal.id).limit(limit))

@@ -17,6 +17,8 @@ export const createApp = (config: GatewayConfig) => {
     const app = express()
     const locate = createLocator(config)
     app.disable('x-powered-by')
+    // One proxy at most, so a client cannot choose its own address.
+    app.set('trust proxy', config.trustProxy ? 1 : false)
 
     app.use(requestId)
     app.use(requestLogger)

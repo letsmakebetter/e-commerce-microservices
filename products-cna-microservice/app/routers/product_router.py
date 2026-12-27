@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.core.pagination import pagination_meta, resolve_page
 from app.dependencies import get_product_service
-from app.schemas import ProductIn, ProductOut, ProductPatch, SortOption, StockAdjustment
+from app.schemas import ProductIn, ProductOut, ProductPatch, SkuOut, SortOption, StockAdjustment
 from app.services.product_service import ProductService
 
 router = APIRouter(prefix="/api/v1/products", tags=["Products"])
@@ -74,7 +74,9 @@ async def create_product(
 @router.get("/sku/{sku}", summary="Find the product that owns a variant sku")
 async def get_by_sku(sku: str, service: ProductService = Depends(get_product_service)) -> dict:
     product = await service.get_by_sku(sku)
-    return {"data": ProductOut.model_validate(product).model_dump(by_alias=True)}
+    out = SkuOut.model_validate(product)
+    out.deal_price = await service.deal_price(sku)
+    return {"data": out.model_dump(by_alias=True)}
 
 
 @router.get("/{product_id}", summary="Get one product")

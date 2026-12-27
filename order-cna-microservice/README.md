@@ -64,6 +64,7 @@ sequenceDiagram
 | `POST` | `/orders` | `201` paid order, `402` card declined, `409` out of stock, `400` bad input or unknown sku, `503` Product Service down |
 | `GET` | `/orders/{id}` | One order |
 | `GET` | `/orders?customerId=...` | A customer's orders, newest first |
+| `GET` | `/orders/{id}/invoice` | The invoice of a paid order; `404` if it was not paid |
 | `POST` | `/orders/{id}/cancel` | Refunds a paid order and gives the stock back; `409` if already cancelled |
 | `GET` | `/health`, `/ready` | Team health format; `/ready` checks MySQL |
 | `GET` | `/actuator/prometheus` | Prometheus metrics |
@@ -100,6 +101,14 @@ Answer `201`:
 Prices are strings, like in the Product Service, so no client turns `0.1 + 0.2`
 into `0.30000000000000004`. Errors use the team envelope
 (`docs/api-contracts/error-format.md`).
+
+## Invoices
+
+Every paid order gets one invoice with its own number (`INV-2026-000042`). Lines and total come from the order. After
+the order is cancelled the invoice stays, with the status `REFUNDED`. A payment that failed has no invoice.
+
+The unit price is the deal price when the sku is on offer (`dealPrice` of the Product Service), otherwise the normal
+price.
 
 ## Payments
 
@@ -157,7 +166,7 @@ Same as the Product Service, so it shows up everywhere without extra set-up:
 mvn test
 ```
 
-17 tests, no MySQL, RabbitMQ or Stripe needed (in-memory H2 database and a
+20 tests, no MySQL, RabbitMQ or Stripe needed (in-memory H2 database and a
 stub Product Service):
 
 - `OrderServiceTest`: price taken from the Product Service, stock reserved,
@@ -166,7 +175,8 @@ stub Product Service):
   order without reserving again, duplicate skus merged, cancel refunds and
   gives stock back, cancelling twice is a 409
 - `OrderApiTest`: the HTTP answers (201, 200 on replay, 402, 409, 400 with
-  field names, 404), request id echoed, health
+  field names, 404), invoice, request id echoed, health
+- `HttpProductCatalogTest`: the deal price is used when there is one
 
 `docker build` runs the tests too, so a broken build never becomes an image.
 
@@ -177,5 +187,4 @@ stub Product Service):
   outbox table; here it is logged as an error.
 - Tables are created by Hibernate (`ddl-auto: update`). A real service would
   use migrations (Flyway).
-- The API Gateway has no `/api/v1/orders` route yet (see
-  `docs/architecture/platform.md`); the store calls nothing here yet.
+- Invoices show no tax: the catalog has no tax rates.

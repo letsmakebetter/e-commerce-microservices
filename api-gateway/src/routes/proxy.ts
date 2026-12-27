@@ -21,8 +21,13 @@ export const proxyRoutes = (config: GatewayConfig, locate: ServiceLocator) => {
                 pathRewrite: route.pathRewrite,
                 proxyTimeout: config.proxyTimeoutMs,
                 on: {
-                    // Sends a body the gateway has already parsed (see middleware/ownership.ts).
-                    proxyReq: fixRequestBody,
+                    proxyReq: (proxyReq, req) => {
+                        // CORS is decided here. A service that sees an address it does not know
+                        // in Origin would refuse the request.
+                        proxyReq.removeHeader('origin')
+                        // Sends a body the gateway has already parsed (see middleware/ownership.ts).
+                        fixRequestBody(proxyReq, req)
+                    },
                     proxyRes: (proxyRes) => {
                         // The gateway is the only place that answers CORS.
                         for (const header of Object.keys(proxyRes.headers)) {
